@@ -366,7 +366,11 @@ async function impJson(e){const f=e.target.files[0];if(!f)return;try{const j=JSO
 if(location.protocol.startsWith("http"))["manifest|manifest.json","icon|icon-192.png","apple-touch-icon|icon-192.png"].forEach(x=>{const[a,b]=x.split("|");const l=document.createElement("link");l.rel=a;l.href=b;document.head.appendChild(l)});
 document.documentElement.style.setProperty("--h",document.querySelector("header").offsetHeight+"px");
 load();render();
-if("serviceWorker" in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("sw.js").catch(()=>{});
+if("serviceWorker" in navigator&&location.protocol.startsWith("http")){
+  const had=!!navigator.serviceWorker.controller;let rl=false;
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!had||rl)return;rl=true;try{toast("تم التحديث")}catch(e){}setTimeout(()=>location.reload(),600)});
+  navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>{r.update().catch(()=>{})}).catch(()=>{});
+}
 </script>
 </body>
 </html>
