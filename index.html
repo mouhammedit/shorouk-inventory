@@ -94,9 +94,9 @@ const STAT={ok:["مطابق","t-ok"],short:["عجز","t-short"],over:["زياد�
 const tag=s=>`<span class="tag ${STAT[s][1]}">${STAT[s][0]}</span>`;
 function report(loc,taskId){
   const rows=new Map();
-  S.items.filter(i=>i.loc===loc).forEach(i=>rows.set(norm(i.code),{code:i.code,name:i.name,cat:i.cat||"",unit:i.unit,book:i.book,hasBook:true,counted:0,hasCount:false}));
-  S.counts.filter(c=>c.loc===loc&&(!taskId||c.taskId===taskId)).forEach(c=>{const k=norm(c.code);let r=rows.get(k);if(!r){r={code:c.code,name:c.name||"",cat:"",unit:"",book:0,hasBook:false,counted:0,hasCount:false};rows.set(k,r)}r.counted+=c.qty;r.hasCount=true});
-  return [...rows.values()].map(r=>{r.diff=r.counted-r.book;r.status=statusOf(r.book,r.counted,r.hasBook,r.hasCount);return r});
+  S.items.filter(i=>i.loc===loc).forEach(i=>rows.set(norm(i.code),{by:null,code:i.code,name:i.name,cat:i.cat||"",unit:i.unit,book:i.book,hasBook:true,counted:0,hasCount:false}));
+  S.counts.filter(c=>c.loc===loc&&(!taskId||c.taskId===taskId)).forEach(c=>{const k=norm(c.code);let r=rows.get(k);if(!r){r={code:c.code,name:c.name||"",cat:"",unit:"",book:0,hasBook:false,counted:0,hasCount:false};rows.set(k,r)}r.counted+=c.qty;r.hasCount=true;const b=c.by||"-";r.by=r.by||{};r.by[b]=(r.by[b]||0)+c.qty});
+  return [...rows.values()].map(r=>{r.diff=r.counted-r.book;r.multi=r.by&&Object.keys(r.by).length>1;r.status=statusOf(r.book,r.counted,r.hasBook,r.hasCount);return r});
 }
 function summary(rs){const s={items:rs.length,ok:0,short:0,over:0,none:0,unk:0};rs.forEach(r=>s[r.status]++);return s}
 
@@ -135,7 +135,10 @@ function vScan(){
   <div class="card"><div class="rowitem" style="border:0"><div><b>${esc(t.name)}</b><div class="mut">الموقع: ${esc(t.loc)}</div></div>${statusTag(t.status)}</div>
    <label>امسح أو اكتب كود البند (جهاز الباركود يعمل مباشرة في الخانة)</label>
    <div class="row"><input id="code" inputmode="text" autocomplete="off" placeholder="كود أو اسم البند (أو باركود / QR)"><button class="b fit" id="ok">بحث</button></div>
-   <div class="row" style="margin-top:8px"><button class="b sec" id="cam">📷 كاميرا</button><label class="b sec" style="margin:0;text-align:center;color:var(--pri)">🖼 صورة باركود / QR<input id="img" type="file" accept="image/*" capture="environment" class="hide"></label></div>
+   <div class="row" style="margin-top:8px"><button class="b" id="cam" style="padding:14px">📷 تصوير باركود / QR</button></div>
+   <div class="row" style="margin-top:6px"><label class="b sec" style="margin:0;text-align:center;color:var(--pri)">🖼 اختيار صورة من المعرض<input id="img2" type="file" accept="image/*" class="hide"></label></div>
+   <input id="img" type="file" accept="image/*" capture="environment" class="hide">
+   <div class="mut" id="camhint" style="margin-top:6px"></div>
    <div id="sug"></div>
    <div id="reader" class="${cam?"":"hide"}"></div>
    <div class="row" style="margin-top:8px"><label style="margin:0;display:flex;gap:6px;align-items:center;flex:1"><input type="checkbox" id="auto" style="width:auto" ${S.settings.auto?"checked":""}> تسجيل تلقائي (+1 لكل مسح)</label></div>
@@ -152,7 +155,8 @@ function vScan(){
     el.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{inp.value="";el.innerHTML="";lookup(b.dataset.p)})};
   $("#auto").onchange=e=>{S.settings.auto=e.target.checked;save()};
   $("#cam").onclick=startCam;
-  $("#img").onchange=scanImg;
+  $("#img").onchange=scanImg;$("#img2").onchange=scanImg;
+  $("#camhint").textContent=(window.isSecureContext&&navigator.mediaDevices)?"الكاميرا الحية تعمل: دوس تصوير ووجّه الكاميرا للباركود.":"دوس تصوير: هتفتح كاميرا الموبايل، صوّر الباركود من قريب وبوضوح وأكّد الصورة وهيتقرا تلقائياً.";
   lastList();
 }
 function lastList(){
@@ -203,7 +207,7 @@ function showRes(t,code,it){
   $("#qty").select();
 }
 function addCount(t,code,name,qty,fromAuto){
-  S.counts.push({id:uid(),taskId:t.id,loc:t.loc,code,name,qty,ts:Date.now()});save();
+  S.counts.push({id:uid(),taskId:t.id,loc:t.loc,code,name,qty,ts:Date.now(),by:(S.settings&&S.settings.counter)||""});save();
   const it=findItems(code,t.loc)[0];const counted=countedFor(t.loc,code);const st=statusOf(it?it.book:0,counted,!!it,true);
   const old=$("#code");
   vScan();
@@ -215,11 +219,11 @@ function addCount(t,code,name,qty,fromAuto){
 }
 async function startCam(){
   if(cam){stopCam();$("#reader").classList.add("hide");return}
-  if(!window.isSecureContext||!navigator.mediaDevices){toast("الكاميرا المباشرة تحتاج رابط https. استخدم زر صورة باركود / QR أو جهاز باركود");return}
+  if(!window.isSecureContext||!navigator.mediaDevices){$("#img").click();return}
   $("#reader").classList.remove("hide");
   try{cam=new Html5Qrcode("reader");let last=0;
     await cam.start({facingMode:"environment"},{fps:10,qrbox:(w,h)=>{const s=Math.floor(Math.min(w,h)*0.8);return{width:Math.floor(Math.min(w,s*1.6)),height:s}},formatsToSupport:undefined,experimentalFeatures:{useBarCodeDetectorIfSupported:true}},txt=>{const n=Date.now();if(n-last<1500)return;last=n;$("#code").value=txt;lookup(txt)},()=>{})}
-  catch(e){toast("تعذر تشغيل الكاميرا");cam=null;$("#reader").classList.add("hide")}
+  catch(e){cam=null;$("#reader").classList.add("hide");toast("الكاميرا الحية غير متاحة، هفتح كاميرا الموبايل للتصوير");$("#img").click()}
 }
 async function scanImg(e){
   const f=e.target.files[0];if(!f)return;
@@ -256,7 +260,7 @@ function vReports(){
   const tasks=S.tasks.filter(t=>t.loc===rLoc);if(rTask&&!tasks.find(t=>t.id===rTask))rTask="";
   const all=report(rLoc,rTask||null),sm=summary(all);
   const cats=[...new Set(all.map(r=>r.cat).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ar"));if(rCat&&!cats.includes(rCat))rCat="";
-  const rs=all.filter(r=>(rFilter==="all"||r.status===rFilter)&&(!rCat||r.cat===rCat));
+  const rs=all.filter(r=>(rFilter==="all"||(rFilter==="multi"?r.multi:r.status===rFilter))&&(!rCat||r.cat===rCat));
   const gs=cats.map(c=>({c,s:summary(all.filter(r=>r.cat===c))}));
   $("#app").innerHTML=`<div class="card"><h2>تقرير الموقع</h2>
    <label>الموقع</label><select id="rl">${locs.map(l=>`<option ${l===rLoc?"selected":""}>${esc(l)}</option>`).join("")}</select>
@@ -266,15 +270,15 @@ function vReports(){
    <div class="stat"><b style="color:var(--bad)">${sm.short}</b><span>عجز</span></div><div class="stat"><b style="color:var(--warn)">${sm.over}</b><span>زيادة</span></div>
    <div class="stat"><b>${sm.none}</b><span>لم يُجرد</span></div><div class="stat"><b>${sm.unk}</b><span>غير مسجل بالدفتر</span></div></div></div>
   ${cats.length?`<div class="card"><h2>حسب التصنيف</h2><div class="scroll"><table><tr><th>التصنيف</th><th>البنود</th><th>مطابق</th><th>عجز</th><th>زيادة</th><th>لم يُجرد</th></tr>${gs.map(g=>`<tr><td>${esc(g.c)}</td><td>${g.s.items}</td><td>${g.s.ok}</td><td>${g.s.short}</td><td>${g.s.over}</td><td>${g.s.none}</td></tr>`).join("")}</table></div></div>`:""}
-  <div class="card">${cats.length?`<label>التصنيف</label><select id="rc"><option value="">كل التصنيفات</option>${cats.map(c=>`<option ${c===rCat?"selected":""}>${esc(c)}</option>`).join("")}</select><div style="height:8px"></div>`:""}<div class="pill" style="margin-bottom:8px">${[["all","الكل"],["ok","مطابق"],["short","عجز"],["over","زيادة"],["none","لم يُجرد"],["unk","غير مسجل"]].map(f=>`<button class="b sm ${rFilter===f[0]?"":"sec"}" data-f="${f[0]}">${f[1]}</button>`).join("")}</div>
-   <div class="scroll"><table><tr><th>الكود</th><th>البند</th><th>التصنيف</th><th>الدفتري</th><th>المجرود</th><th>الفرق</th><th>الحالة</th></tr>
-   ${rs.map(r=>`<tr><td>${esc(r.code)}</td><td>${esc(r.name)}</td><td>${esc(r.cat)}</td><td>${fmt(r.book)}</td><td>${fmt(r.counted)}</td><td dir="ltr">${fmt(r.diff)}</td><td>${tag(r.status)}</td></tr>`).join("")||`<tr><td colspan="7" class="mut">لا توجد نتائج</td></tr>`}</table></div>
+  <div class="card">${cats.length?`<label>التصنيف</label><select id="rc"><option value="">كل التصنيفات</option>${cats.map(c=>`<option ${c===rCat?"selected":""}>${esc(c)}</option>`).join("")}</select><div style="height:8px"></div>`:""}<div class="pill" style="margin-bottom:8px">${[["all","الكل"],["multi","أكتر من عدّاد"],["ok","مطابق"],["short","عجز"],["over","زيادة"],["none","لم يُجرد"],["unk","غير مسجل"]].map(f=>`<button class="b sm ${rFilter===f[0]?"":"sec"}" data-f="${f[0]}">${f[1]}</button>`).join("")}</div>
+   <div class="scroll"><table><tr><th>الكود</th><th>البند</th><th>التصنيف</th><th>الدفتري</th><th>المجرود</th><th>الفرق</th><th>الحالة</th><th>العدّادون</th></tr>
+   ${rs.map(r=>`<tr><td>${esc(r.code)}</td><td>${esc(r.name)}</td><td>${esc(r.cat)}</td><td>${fmt(r.book)}</td><td>${fmt(r.counted)}</td><td dir="ltr">${fmt(r.diff)}</td><td>${tag(r.status)}</td><td>${r.by?Object.entries(r.by).map(([k,v])=>esc(k)+": "+fmt(v)).join("<br>"):""}${r.multi?" ⚠":""}</td></tr>`).join("")||`<tr><td colspan="8" class="mut">لا توجد نتائج</td></tr>`}</table></div>
    <div class="row" style="margin-top:10px"><button class="b" id="xl">تصدير هذا التقرير Excel</button><button class="b sec" id="xa">تصدير كل المواقع Excel</button></div></div>`;
   $("#rl").onchange=e=>{rLoc=e.target.value;rTask="";rCat="";vReports()};if($("#rc"))$("#rc").onchange=e=>{rCat=e.target.value;vReports()};$("#rt").onchange=e=>{rTask=e.target.value;vReports()};
   document.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{rFilter=b.dataset.f;vReports()});
   $("#xl").onclick=()=>exportReport([rLoc],rTask||null);$("#xa").onclick=()=>exportReport(locs,null);
 }
-const rowsOut=(loc,tid)=>report(loc,tid).map(r=>({"الموقع":loc,"كود البند":r.code,"اسم البند":r.name,"التصنيف":r.cat,"الوحدة":r.unit,"الرصيد الدفتري":r.book,"المجرود":r.counted,"الفرق":r.diff,"الحالة":STAT[r.status][0]}));
+const rowsOut=(loc,tid)=>report(loc,tid).map(r=>({"الموقع":loc,"كود البند":r.code,"اسم البند":r.name,"التصنيف":r.cat,"الوحدة":r.unit,"الرصيد الدفتري":r.book,"المجرود":r.counted,"الفرق":r.diff,"الحالة":STAT[r.status][0],"العدّادون":r.by?Object.entries(r.by).map(([k,v])=>k+": "+v).join(" | "):"","أكتر من عدّاد":r.multi?"نعم":""}));
 function exportReport(locs,tid){
   const wb=XLSX.utils.book_new();
   const sum=locs.map(l=>{const s=summary(report(l,tid));return{"الموقع":l,"إجمالي البنود":s.items,"مطابق":s.ok,"عجز":s.short,"زيادة":s.over,"لم يُجرد":s.none,"غير مسجل بالدفتر":s.unk}});
@@ -302,8 +306,11 @@ function vData(){
    <div style="margin-top:8px"><button class="b sec" id="tpl">تحميل نموذج Excel</button></div></div>
   <div class="card"><h2>تصدير البيانات</h2><div class="row"><button class="b" id="e1">سجل المسح Excel</button><button class="b sec" id="e2">الأرصدة الدفترية Excel</button></div>
    <div class="row" style="margin-top:8px"><button class="b sec" id="e3">نسخة احتياطية (JSON)</button><label class="b sec" style="margin:0;text-align:center;color:var(--pri)">استعادة نسخة<input type="file" id="bk" accept=".json" class="hide"></label></div></div>
+  <div class="card"><h2>اسم العدّاد (الجهاز ده)</h2><input id="cn" placeholder="مثال: أحمد" value="${esc((S.settings&&S.settings.counter)||"")}"><p class="mut">بيتسجّل مع كل مسح علشان التقرير يبيّن مين عدّ إيه.</p></div>
+  <div class="card"><h2>دمج جرد من جهاز تاني</h2><p class="mut">اختار ملف النسخة الاحتياطية (JSON) من تليفون زميلك. بيتضاف اللي مش موجود عندك بس، ومفيش حاجة بتتمسح أو تتغير. لو دمجت نفس الملف تاني مفيش أي تغيير.</p>
+   <label class="b" style="margin:0;text-align:center">دمج ملف جرد<input type="file" id="mg" accept=".json" multiple class="hide"></label><div id="mgres" style="margin-top:8px"></div></div>
   <div class="card"><h2>مسح البيانات</h2><div class="row"><button class="b red" id="c1">مسح عمليات الجرد فقط</button><button class="b red" id="c2">مسح كل شيء</button></div></div>`;
-  $("#xf").onchange=readXl;$("#tpl").onclick=tpl;$("#e1").onclick=expCounts;$("#e2").onclick=expBook;$("#e3").onclick=expJson;$("#bk").onchange=impJson;
+  $("#xf").onchange=readXl;$("#tpl").onclick=tpl;$("#e1").onclick=expCounts;$("#e2").onclick=expBook;$("#e3").onclick=expJson;$("#bk").onchange=impJson;$("#mg").onchange=mergeJson;$("#cn").onchange=e=>{S.settings=S.settings||{};S.settings.counter=e.target.value.trim();save();toast("تم الحفظ")};
   const cf=(id,fn)=>{$(id).onclick=function(){if(this.dataset.c!=="1"){this.dataset.c="1";this.textContent="اضغط مرة أخرى للتأكيد";return}fn()}};
   cf("#c1",()=>{S.counts=[];S.tasks.forEach(t=>t.status="new");save();toast("تم");vData()});
   cf("#c2",()=>{S={items:[],counts:[],tasks:[],settings:S.settings,activeTask:null};save();toast("تم");vData()});
@@ -337,9 +344,23 @@ function applyImp(replace){
 }
 function tpl(){const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet([{"الموقع":"مشروع 1","الكود":"1001","البند":"حديد تسليح 12مم","التصنيف":"حديد","الوحدة":"طن","الكمية":25},{"الموقع":"مشروع 1","الكود":"1002","البند":"أسمنت","التصنيف":"مواد بناء","الوحدة":"كيس","الكمية":400}]),"الأرصدة");dl(wb,"Book_Balance_Template.xlsx")}
 function expCounts(){const wb=XLSX.utils.book_new();const tn=Object.fromEntries(S.tasks.map(t=>[t.id,t.name]));
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(S.counts.map(c=>({"المهمة":tn[c.taskId]||"","الموقع":c.loc,"كود البند":c.code,"اسم البند":c.name||"","التصنيف":((S.items.find(i=>i.loc===c.loc&&norm(i.code)===norm(c.code))||{}).cat)||"","الكمية":c.qty,"الوقت":new Date(c.ts).toLocaleString("en-GB")}))),"سجل المسح");dl(wb,"Scan_Log_"+day()+".xlsx")}
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(S.counts.map(c=>({"المهمة":tn[c.taskId]||"","الموقع":c.loc,"كود البند":c.code,"اسم البند":c.name||"","التصنيف":((S.items.find(i=>i.loc===c.loc&&norm(i.code)===norm(c.code))||{}).cat)||"","الكمية":c.qty,"العدّاد":c.by||"","الوقت":new Date(c.ts).toLocaleString("en-GB")}))),"سجل المسح");dl(wb,"Scan_Log_"+day()+".xlsx")}
 function expBook(){const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(S.items.map(i=>({"الموقع":i.loc,"كود البند":i.code,"اسم البند":i.name,"التصنيف":i.cat||"","الوحدة":i.unit,"الرصيد الدفتري":i.book,"الباركود":i.barcode||""}))),"الأرصدة");dl(wb,"Book_Balances_"+day()+".xlsx")}
 function expJson(){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:"application/json"}));a.download="inventory_backup.json";document.body.appendChild(a);a.click();a.remove()}
+async function mergeJson(e){
+  const out=$("#mgres");const files=[...e.target.files];if(!files.length)return;
+  let addC=0,skipC=0,addT=0,addI=0,bad=0;const names=[];
+  for(const f of files){let j;try{j=JSON.parse(await f.text());if(!Array.isArray(j.counts)||!Array.isArray(j.tasks))throw 0}catch(er){bad++;continue}
+    const label=(j.settings&&j.settings.counter)||"";const fb=label||("ملف "+f.name.replace(/\.json$/i,""));
+    const tmap={};
+    j.tasks.forEach(t=>{let l=S.tasks.find(x=>x.id===t.id);if(!l)l=S.tasks.find(x=>x.loc===t.loc&&norm(x.name)===norm(t.name));if(!l){l=Object.assign({},t);S.tasks.push(l);addT++}tmap[t.id]=l.id});
+    const have=new Set(S.counts.map(c=>c.id));
+    j.counts.forEach(c=>{if(!c||!c.id||have.has(c.id)){skipC++;return}have.add(c.id);const n=Object.assign({},c);n.taskId=tmap[c.taskId]||c.taskId;if(!n.by)n.by=fb;S.counts.push(n);addC++});
+    (Array.isArray(j.items)?j.items:[]).forEach(i=>{if(!S.items.some(x=>x.loc===i.loc&&norm(x.code)===norm(i.code))){S.items.push(i);addI++}});
+    names.push(label||f.name)}
+  save();
+  out.innerHTML=`<div class="card" style="background:#eef7ee">تم الدمج: <b>${addC}</b> مسح جديد، <b>${skipC}</b> كان موجود (اتخطّى)، ${addT} مهمة جديدة${addI?"، "+addI+" بند دفتري جديد":""}${bad?`، <span style="color:var(--bad)">${bad} ملف غير صالح</span>`:""}</div>`;
+  e.target.value=""}
 async function impJson(e){const f=e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());if(!Array.isArray(j.items)||!Array.isArray(j.counts))throw 0;S=Object.assign({items:[],counts:[],tasks:[],settings:{auto:false},activeTask:null},j);save();toast("تمت الاستعادة");vData()}catch(er){toast("ملف غير صالح")}}
 
 if(location.protocol.startsWith("http"))["manifest|manifest.json","icon|icon-192.png","apple-touch-icon|icon-192.png"].forEach(x=>{const[a,b]=x.split("|");const l=document.createElement("link");l.rel=a;l.href=b;document.head.appendChild(l)});
