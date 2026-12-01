@@ -1,0 +1,1 @@
+window.FB_CONFIG={apiKey:"AIzaSyC3556muFZVyta3tY9xl8ukj4qDOsQ2bW0",authDomain:"shorouk-inventory.firebaseapp.com",projectId:"shorouk-inventory",storageBucket:"shorouk-inventory.firebasestorage.app",messagingSenderId:"761569908389",appId:"1:761569908389:web:7a9085ec0136175402df4c"};

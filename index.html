@@ -44,7 +44,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:6px 5px;b
 </style>
 </head>
 <body>
-<header><h1>Cycle Count</h1><small>الشروق للهندسة والتجارة والمقاولات - قسم المخازن</small></header>
+<header><span id="syc" class="hide" style="position:absolute;left:12px;top:12px;font-size:12px;background:rgba(255,255,255,.18);padding:3px 8px;border-radius:12px"></span><h1>Cycle Count</h1><small>الشروق للهندسة والتجارة والمقاولات - قسم المخازن</small></header>
 <nav id="nav"></nav>
 <main id="app"></main>
 <div id="reader-hidden" class="hide"></div>
@@ -77,8 +77,8 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
 const $=(s,r=document)=>r.querySelector(s);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const KEY="shorouk_inventory_v1";
-let S={items:[],counts:[],tasks:[],settings:{auto:false},activeTask:null};
-function load(){try{const j=localStorage.getItem(KEY);if(j)S=Object.assign(S,JSON.parse(j))}catch(e){}}
+let S={items:[],counts:[],tasks:[],settings:{auto:false},activeTask:null,sync:{on:false,code:"",joined:false,uid:"",cursor:0,outbox:{}}};
+function load(){try{const j=localStorage.getItem(KEY);if(j)S=Object.assign(S,JSON.parse(j))}catch(e){}S.sync=Object.assign({on:false,code:"",joined:false,uid:"",cursor:0,outbox:{}},S.sync||{});S.settings=S.settings||{auto:false}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast("تعذر الحفظ: المساحة ممتلئة")}}
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const norm=v=>String(v==null?"":v).trim().replace(/[\u0660-\u0669]/g,d=>d.charCodeAt(0)-0x660).replace(/[\u06f0-\u06f9]/g,d=>d.charCodeAt(0)-0x6f0).toUpperCase();
@@ -146,6 +146,7 @@ function vScan(){
    <div class="row" style="margin-top:8px"><label style="margin:0;display:flex;gap:6px;align-items:center;flex:1"><input type="checkbox" id="auto" style="width:auto" ${S.settings.auto?"checked":""}> تسجيل تلقائي (+1 لكل مسح)</label></div>
   </div>
   <div id="result"></div>
+  <div id="others"></div>
   <div class="card"><div class="grid"><div class="stat"><b>${sm.ok}</b><span>مطابق</span></div><div class="stat"><b>${sm.short+sm.over+sm.unk}</b><span>فروق</span></div><div class="stat"><b>${sm.none}</b><span>لم يُجرد</span></div><div class="stat"><b>${sc.length}</b><span>بنود الموقع</span></div></div></div>
   <div class="card"><h2>آخر عمليات المسح</h2><div id="last"></div></div>`;
   const inp=$("#code");inp.focus();
@@ -159,14 +160,14 @@ function vScan(){
   $("#cam").onclick=startCam;
   $("#img").onchange=scanImg;$("#img2").onchange=scanImg;
   $("#camhint").textContent=(window.isSecureContext&&navigator.mediaDevices)?"الكاميرا الحية تعمل: دوس تصوير ووجّه الكاميرا للباركود.":"دوس تصوير: هتفتح كاميرا الموبايل، صوّر الباركود من قريب وبوضوح وأكّد الصورة وهيتقرا تلقائياً.";
-  lastList();
+  lastList();refreshOthers();
 }
 function lastList(){
   const t=S.tasks.find(x=>x.id===S.activeTask);const el=$("#last");if(!el)return;
-  const l=S.counts.filter(c=>c.taskId===t.id).slice(-8).reverse();
+  const l=S.counts.filter(c=>c.taskId===t.id&&!c.rem).slice(-8).reverse();
   el.innerHTML=l.length?l.map(c=>`<div class="rowitem"><div><b>${esc(c.code)}</b> <span class="mut">${esc(c.name||"")}</span></div><div class="row fit"><b>${fmt(c.qty)}</b><button class="b sm sec" data-e="${c.id}">تعديل</button><button class="b sm red" data-d="${c.id}">حذف</button></div></div>`).join(""):`<div class="mut">لا يوجد</div>`;
-  el.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{S.counts=S.counts.filter(c=>c.id!==b.dataset.d);save();vScan()});
-  el.querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>{const c=S.counts.find(x=>x.id===b.dataset.e);const v=prompt("الكمية الجديدة",c.qty);if(v!==null&&v.trim()!==""&&!isNaN(num(v))){c.qty=num(v);save();vScan()}});
+  el.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{const c=S.counts.find(x=>x.id===b.dataset.d);S.counts=S.counts.filter(x=>x.id!==b.dataset.d);if(c)syncVoid(c);save();vScan()});
+  el.querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>{const c=S.counts.find(x=>x.id===b.dataset.e);const v=prompt("الكمية الجديدة",c.qty);if(v!==null&&v.trim()!==""&&!isNaN(num(v))){c.qty=num(v);syncPush(c);save();vScan()}});
 }
 function lookup(raw){
   const t=S.tasks.find(x=>x.id===S.activeTask);let code=String(raw||"").trim();if(!code)return;
@@ -190,11 +191,12 @@ function showRes(t,code,it){
   const st=statusOf(book,counted,!!it,counted>0||false);
   const cls=!it?"unk":st==="ok"?"ok":st==="short"?"short":st==="over"?"over":"";
   beep(!!it);
-  $("#result").innerHTML=`<div class="res ${cls}">
+  const oth=othersFor(t.loc,c);
+  $("#result").innerHTML=`${oth.length?`<div class="res" style="background:#fff3cd;border:2px solid #e0a800;margin-bottom:8px"><b>⚠ اتجرد قبل كده بواسطة: ${oth.map(o=>esc(o.by)+" ("+fmt(o.qty)+(o.ts?" - "+new Date(o.ts).toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"}):"")+")").join("، ")}</b><div class="mut">اتأكد قبل ما تجرده تاني.</div></div>`:""}<div class="res ${cls}">
    <div class="mut">${it?"":"⚠ هذا الكود غير موجود في الرصيد الدفتري للموقع "+esc(t.loc)}</div>
    <div class="big">${esc(c)}</div><div>${esc(it?it.name:"")} ${it&&it.unit?`<span class="mut">(${esc(it.unit)})</span>`:""}</div>${it&&it.cat?`<div class="mut">التصنيف: ${esc(it.cat)}</div>`:""}
    <div class="grid" style="margin-top:8px"><div class="stat"><b>${it?fmt(book):"-"}</b><span>الرصيد الدفتري</span></div><div class="stat"><b id="cnt">${fmt(counted)}</b><span>المجرود حتى الآن</span></div></div>
-   <div class="row" style="margin-top:8px"><label style="margin:0;flex:1"><input type="radio" name="md" value="add" style="width:auto" checked> إضافة للمجرود</label><label style="margin:0;flex:1"><input type="radio" name="md" value="set" style="width:auto"> تحديد الكمية الفعلية (إجمالي)</label></div>
+   <div class="row" style="margin-top:8px"><label style="margin:0;flex:1"><input type="radio" name="md" value="add" style="width:auto" checked> إضافة للمجرود</label>${S.sync&&S.sync.on?"":`<label style="margin:0;flex:1"><input type="radio" name="md" value="set" style="width:auto"> تحديد الكمية الفعلية (إجمالي)</label>`}</div>
    <label id="ql">الكمية المراد إضافتها</label>
    <div class="row"><input id="qty" type="number" inputmode="decimal" step="any" value="1"><button class="b grn fit" id="add">إضافة</button></div>
    ${it?"":`<label>اسم/وصف البند (اختياري)</label><input id="nm">`}
@@ -202,14 +204,14 @@ function showRes(t,code,it){
   if(it)$("#after").innerHTML=`النتيجة: ${tag(st)} الفرق <b dir="ltr">${fmt(counted-book)}</b>`;
   const taskCnt=countedFor(t.loc,c,t.id);
   document.querySelectorAll("[name=md]").forEach(r=>r.onchange=()=>{const set=r.value==="set"&&r.checked;if(!r.checked)return;$("#ql").textContent=set?"الكمية الفعلية الإجمالية لهذا البند في المهمة":"الكمية المراد إضافتها";$("#add").textContent=set?"تثبيت":"إضافة";$("#qty").value=set?taskCnt:1;$("#qty").select()});
-  $("#add").onclick=()=>{const set=document.querySelector("[name=md]:checked").value==="set";const raw=$("#qty").value;if(raw===""||isNaN(num(raw))){toast("اكتب كمية");return}let q=num(raw);
+  $("#add").onclick=()=>{const set=document.querySelector("[name=md]:checked").value==="set"&&!(S.sync&&S.sync.on);const raw=$("#qty").value;if(raw===""||isNaN(num(raw))){toast("اكتب كمية");return}let q=num(raw);
     if(set){q=q-taskCnt;if(q===0){toast("الكمية مسجلة بالفعل");return}}else if(!q){toast("اكتب كمية");return}
     addCount(t,c,it?it.name:($("#nm")?$("#nm").value:""),q,false)};
   $("#qty").onkeydown=e=>{if(e.key==="Enter")$("#add").click()};
   $("#qty").select();
 }
 function addCount(t,code,name,qty,fromAuto){
-  S.counts.push({id:uid(),taskId:t.id,loc:t.loc,code,name,qty,ts:Date.now(),by:(S.settings&&S.settings.counter)||""});save();
+  S.counts.push({id:uid(),taskId:t.id,loc:t.loc,code,name,qty,ts:Date.now(),by:(S.settings&&S.settings.counter)||""});syncPush(S.counts[S.counts.length-1]);save();
   const it=findItems(code,t.loc)[0];const counted=countedFor(t.loc,code);const st=statusOf(it?it.book:0,counted,!!it,true);
   const old=$("#code");
   vScan();
@@ -262,7 +264,7 @@ function vReports(){
   const tasks=S.tasks.filter(t=>t.loc===rLoc);if(rTask&&!tasks.find(t=>t.id===rTask))rTask="";
   const all=report(rLoc,rTask||null),sm=summary(all);
   const cats=[...new Set(all.map(r=>r.cat).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ar"));if(rCat&&!cats.includes(rCat))rCat="";
-  const rs=all.filter(r=>(rFilter==="all"||(rFilter==="multi"?r.multi:r.status===rFilter))&&(!rCat||r.cat===rCat));
+  const rs=all.filter(r=>(rFilter==="all"||(rFilter==="multi"?r.multi:rFilter==="others"?!!(r.by&&Object.keys(r.by).some(k=>k!==me()&&k!=="-")):r.status===rFilter))&&(!rCat||r.cat===rCat));
   const gs=cats.map(c=>({c,s:summary(all.filter(r=>r.cat===c))}));
   $("#app").innerHTML=`<div class="card"><h2>تقرير الموقع</h2>
    <label>الموقع</label><select id="rl">${locs.map(l=>`<option ${l===rLoc?"selected":""}>${esc(l)}</option>`).join("")}</select>
@@ -272,7 +274,7 @@ function vReports(){
    <div class="stat"><b style="color:var(--bad)">${sm.short}</b><span>عجز</span></div><div class="stat"><b style="color:var(--warn)">${sm.over}</b><span>زيادة</span></div>
    <div class="stat"><b>${sm.none}</b><span>لم يُجرد</span></div><div class="stat"><b>${sm.unk}</b><span>غير مسجل بالدفتر</span></div></div></div>
   ${cats.length?`<div class="card"><h2>حسب التصنيف</h2><div class="scroll"><table><tr><th>التصنيف</th><th>البنود</th><th>مطابق</th><th>عجز</th><th>زيادة</th><th>لم يُجرد</th></tr>${gs.map(g=>`<tr><td>${esc(g.c)}</td><td>${g.s.items}</td><td>${g.s.ok}</td><td>${g.s.short}</td><td>${g.s.over}</td><td>${g.s.none}</td></tr>`).join("")}</table></div></div>`:""}
-  <div class="card">${cats.length?`<label>التصنيف</label><select id="rc"><option value="">كل التصنيفات</option>${cats.map(c=>`<option ${c===rCat?"selected":""}>${esc(c)}</option>`).join("")}</select><div style="height:8px"></div>`:""}<div class="pill" style="margin-bottom:8px">${[["all","الكل"],["multi","أكتر من عدّاد"],["ok","مطابق"],["short","عجز"],["over","زيادة"],["none","لم يُجرد"],["unk","غير مسجل"]].map(f=>`<button class="b sm ${rFilter===f[0]?"":"sec"}" data-f="${f[0]}">${f[1]}</button>`).join("")}</div>
+  <div class="card">${cats.length?`<label>التصنيف</label><select id="rc"><option value="">كل التصنيفات</option>${cats.map(c=>`<option ${c===rCat?"selected":""}>${esc(c)}</option>`).join("")}</select><div style="height:8px"></div>`:""}<div class="pill" style="margin-bottom:8px">${[["all","الكل"],["others","اتجرد من غيري"],["multi","أكتر من عدّاد"],["ok","مطابق"],["short","عجز"],["over","زيادة"],["none","لم يُجرد"],["unk","غير مسجل"]].map(f=>`<button class="b sm ${rFilter===f[0]?"":"sec"}" data-f="${f[0]}">${f[1]}</button>`).join("")}</div>
    <div class="scroll"><table><tr><th>الكود</th><th>البند</th><th>التصنيف</th><th>الدفتري</th><th>المجرود</th><th>الفرق</th><th>الحالة</th><th>العدّادون</th></tr>
    ${rs.map(r=>`<tr><td>${esc(r.code)}</td><td>${esc(r.name)}</td><td>${esc(r.cat)}</td><td>${fmt(r.book)}</td><td>${fmt(r.counted)}</td><td dir="ltr">${fmt(r.diff)}</td><td>${tag(r.status)}</td><td>${r.by?Object.entries(r.by).map(([k,v])=>esc(k)+": "+fmt(v)).join("<br>"):""}${r.multi?" ⚠":""}</td></tr>`).join("")||`<tr><td colspan="8" class="mut">لا توجد نتائج</td></tr>`}</table></div>
    <div class="row" style="margin-top:10px"><button class="b" id="xl">تصدير هذا التقرير Excel</button><button class="b sec" id="xa">تصدير كل المواقع Excel</button></div></div>`;
@@ -308,14 +310,15 @@ function vData(){
    <div style="margin-top:8px"><button class="b sec" id="tpl">تحميل نموذج Excel</button></div></div>
   <div class="card"><h2>تصدير البيانات</h2><div class="row"><button class="b" id="e1">سجل المسح Excel</button><button class="b sec" id="e2">الأرصدة الدفترية Excel</button></div>
    <div class="row" style="margin-top:8px"><button class="b sec" id="e3">نسخة احتياطية (JSON)</button><label class="b sec" style="margin:0;text-align:center;color:var(--pri)">استعادة نسخة<input type="file" id="bk" accept=".json" class="hide"></label></div></div>
+  <div id="synccard"></div>
   <div class="card"><h2>اسم العدّاد (الجهاز ده)</h2><input id="cn" placeholder="مثال: أحمد" value="${esc((S.settings&&S.settings.counter)||"")}"><p class="mut">بيتسجّل مع كل مسح علشان التقرير يبيّن مين عدّ إيه.</p></div>
   <div class="card"><h2>دمج جرد من جهاز تاني</h2><p class="mut">اختار ملف النسخة الاحتياطية (JSON) من تليفون زميلك. بيتضاف اللي مش موجود عندك بس، ومفيش حاجة بتتمسح أو تتغير. لو دمجت نفس الملف تاني مفيش أي تغيير.</p>
    <label class="b" style="margin:0;text-align:center">دمج ملف جرد<input type="file" id="mg" accept=".json" multiple class="hide"></label><div id="mgres" style="margin-top:8px"></div></div>
   <div class="card"><h2>مسح البيانات</h2><div class="row"><button class="b red" id="c1">مسح عمليات الجرد فقط</button><button class="b red" id="c2">مسح كل شيء</button></div></div>`;
-  $("#xf").onchange=readXl;$("#tpl").onclick=tpl;$("#e1").onclick=expCounts;$("#e2").onclick=expBook;$("#e3").onclick=expJson;$("#bk").onchange=impJson;$("#mg").onchange=mergeJson;$("#cn").onchange=e=>{S.settings=S.settings||{};S.settings.counter=e.target.value.trim();save();toast("تم الحفظ")};
+  $("#xf").onchange=readXl;$("#tpl").onclick=tpl;$("#e1").onclick=expCounts;$("#e2").onclick=expBook;$("#e3").onclick=expJson;$("#bk").onchange=impJson;syncCard();$("#mg").onchange=mergeJson;$("#cn").onchange=e=>{S.settings=S.settings||{};S.settings.counter=e.target.value.trim();save();toast("تم الحفظ")};
   const cf=(id,fn)=>{$(id).onclick=function(){if(this.dataset.c!=="1"){this.dataset.c="1";this.textContent="اضغط مرة أخرى للتأكيد";return}fn()}};
   cf("#c1",()=>{S.counts=[];S.tasks.forEach(t=>t.status="new");save();toast("تم");vData()});
-  cf("#c2",()=>{S={items:[],counts:[],tasks:[],settings:S.settings,activeTask:null};save();toast("تم");vData()});
+  cf("#c2",()=>{S={items:[],counts:[],tasks:[],settings:S.settings,activeTask:null,sync:S.sync};save();toast("تم");vData()});
 }
 async function readXl(e){
   const files=[...e.target.files];if(!files.length)return;
@@ -348,7 +351,7 @@ function tpl(){const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XL
 function expCounts(){const wb=XLSX.utils.book_new();const tn=Object.fromEntries(S.tasks.map(t=>[t.id,t.name]));
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(S.counts.map(c=>({"المهمة":tn[c.taskId]||"","الموقع":c.loc,"كود البند":c.code,"اسم البند":c.name||"","التصنيف":((S.items.find(i=>i.loc===c.loc&&norm(i.code)===norm(c.code))||{}).cat)||"","الكمية":c.qty,"العدّاد":c.by||"","الوقت":new Date(c.ts).toLocaleString("en-GB")}))),"سجل المسح");dl(wb,"Scan_Log_"+day()+".xlsx")}
 function expBook(){const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(S.items.map(i=>({"الموقع":i.loc,"كود البند":i.code,"اسم البند":i.name,"التصنيف":i.cat||"","الوحدة":i.unit,"الرصيد الدفتري":i.book,"الباركود":i.barcode||""}))),"الأرصدة");dl(wb,"Book_Balances_"+day()+".xlsx")}
-function expJson(){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:"application/json"}));a.download="inventory_backup.json";document.body.appendChild(a);a.click();a.remove()}
+function expJson(){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(Object.assign({},S,{sync:undefined}))],{type:"application/json"}));a.download="inventory_backup.json";document.body.appendChild(a);a.click();a.remove()}
 async function mergeJson(e){
   const out=$("#mgres");const files=[...e.target.files];if(!files.length)return;
   let addC=0,skipC=0,addT=0,addI=0,bad=0;const names=[];
@@ -363,11 +366,64 @@ async function mergeJson(e){
   save();
   out.innerHTML=`<div class="card" style="background:#eef7ee">تم الدمج: <b>${addC}</b> مسح جديد، <b>${skipC}</b> كان موجود (اتخطّى)، ${addT} مهمة جديدة${addI?"، "+addI+" بند دفتري جديد":""}${bad?`، <span style="color:var(--bad)">${bad} ملف غير صالح</span>`:""}</div>`;
   e.target.value=""}
-async function impJson(e){const f=e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());if(!Array.isArray(j.items)||!Array.isArray(j.counts))throw 0;S=Object.assign({items:[],counts:[],tasks:[],settings:{auto:false},activeTask:null},j);save();toast("تمت الاستعادة");vData()}catch(er){toast("ملف غير صالح")}}
+async function impJson(e){const f=e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());if(!Array.isArray(j.items)||!Array.isArray(j.counts))throw 0;const keepSync=S.sync,keepCnt=(S.settings||{}).counter||"";S=Object.assign({items:[],counts:[],tasks:[],settings:{auto:false},activeTask:null},j);S.sync=keepSync;S.sync.cursor=0;S.settings=Object.assign({},S.settings,{counter:keepCnt});save();toast("تمت الاستعادة");vData()}catch(er){toast("ملف غير صالح")}}
 
 if(location.protocol.startsWith("http"))["manifest|manifest.json","icon|icon-192.png","apple-touch-icon|icon-192.png"].forEach(x=>{const[a,b]=x.split("|");const l=document.createElement("link");l.rel=a;l.href=b;document.head.appendChild(l)});
 document.documentElement.style.setProperty("--h",document.querySelector("header").offsetHeight+"px");
-load();render();
+
+/* ---------- live sync (Firebase) ---------- */
+const me=()=>(S.settings&&S.settings.counter)||"";
+function othersFor(loc,code){const c=norm(code),m=new Map();S.counts.forEach(x=>{if(x.loc!==loc||norm(x.code)!==c||!x.by||x.by===me())return;const o=m.get(x.by)||{by:x.by,qty:0,ts:0};o.qty+=x.qty;o.ts=Math.max(o.ts,x.ts||0);m.set(x.by,o)});return [...m.values()]}
+function refreshOthers(){const el=$("#others");if(!el)return;const t=S.tasks.find(x=>x.id===S.activeTask);if(!t||!S.sync.on){el.innerHTML="";return}
+  const rows=report(t.loc,null).filter(r=>r.by&&Object.keys(r.by).some(k=>k!==me()&&k!=="-"));
+  el.innerHTML=rows.length?`<div class="card"><h2>اتجرد من غيري (${rows.length})</h2><div class="scroll" style="max-height:220px;overflow:auto"><table><tr><th>الكود</th><th>البند</th><th>مين عدّه</th></tr>${rows.slice(0,200).map(r=>`<tr><td>${esc(r.code)}</td><td>${esc(r.name)}</td><td>${Object.entries(r.by).filter(([k])=>k!==me()).map(([k,v])=>esc(k)+": "+fmt(v)).join("<br>")}</td></tr>`).join("")}</table></div></div>`:""}
+const SY={st:"off",uid:"",unsub:null,inflight:new Set(),ready:false,err:""};
+function pend(){return Object.keys(S.sync.outbox).length}
+function chip(){const el=$("#syc");if(!el)return;if(!S.sync.on){el.classList.add("hide");return}el.classList.remove("hide");
+  const p=pend();el.textContent=SY.st==="err"?"⚠ خطأ مزامنة":SY.st==="live"?(p?"⏳ "+p+" في الانتظار":"✓ متزامن"):(p?"⏸ غير متصل - "+p:"⏸ غير متصل");
+  const sc=$("#syst");if(sc)sc.textContent=SY.err||el.textContent}
+function recData(c){const t=S.tasks.find(x=>x.id===c.taskId);return{code:c.code,loc:c.loc,task:t?t.name:"",name:c.name||"",qty:c.qty,by:c.by||me(),ts:c.ts||Date.now(),void:false}}
+function syncPush(c){if(!S.sync.on||c.rem)return;if(!c.by)c.by=me();c.sy=0;S.sync.outbox[c.id]=recData(c);save();flush()}
+function syncVoid(c){if(!S.sync.on||c.rem)return;const d=recData(c);d.void=true;S.sync.outbox[c.id]=d;save();flush()}
+function flush(){if(!S.sync.on||!SY.ready||!window.FB)return;
+  Object.keys(S.sync.outbox).forEach(id=>{if(SY.inflight.has(id))return;SY.inflight.add(id);const d=S.sync.outbox[id];
+    window.FB.put(id,d).then(()=>{SY.inflight.delete(id);if(S.sync.outbox[id]===d){delete S.sync.outbox[id];const c=S.counts.find(x=>x.id===id);if(c)c.sy=1;save()}chip()}).catch(e=>{SY.inflight.delete(id);SY.st=e&&e.code==="permission-denied"?"err":SY.st;SY.err=e&&e.code==="permission-denied"?"مرفوض: تأكد من كود الفريق":"";chip()})});chip()}
+function applyRemote(docs){let ch=false;
+  docs.forEach(({id,data:d,ms})=>{if(ms>S.sync.cursor)S.sync.cursor=ms;if(d.uid&&d.uid===SY.uid)return;
+    const i=S.counts.findIndex(x=>x.id===id);
+    if(d.void){if(i>=0&&S.counts[i].rem){S.counts.splice(i,1);ch=true}return}
+    if(i>=0){const c=S.counts[i];if(c.rem&&(c.qty!==d.qty||c.by!==d.by)){c.qty=d.qty;c.by=d.by;c.name=d.name||c.name;ch=true}return}
+    if(S.counts.some(x=>x.id===id))return;
+    let t=S.tasks.find(x=>x.loc===d.loc&&norm(x.name)===norm(d.task));
+    if(!t){t={id:uid(),name:d.task||"مهمة",loc:d.loc,status:"run"};S.tasks.push(t)}
+    S.counts.push({id,taskId:t.id,loc:d.loc,code:d.code,name:d.name||"",qty:d.qty,ts:d.ts||ms,by:d.by||"",rem:1,sy:1});ch=true});
+  save();if(ch){if(tab==="scan"||tab==="data")refreshOthers();else render()}chip()}
+async function syncStart(){if(!S.sync.on||!window.FB||!window.FB_CONFIG)return;SY.st="off";chip();
+  try{await window.FB.init(window.FB_CONFIG);SY.uid=await window.FB.auth();
+    if(S.sync.uid!==SY.uid){S.sync.joined=false;S.sync.uid=SY.uid}
+    if(!S.sync.joined){await window.FB.join(S.sync.code,me());S.sync.joined=true;save()}
+    SY.ready=true;SY.err="";SY.st="live";
+    if(SY.unsub)SY.unsub();
+    SY.unsub=window.FB.listen(Math.max(0,S.sync.cursor-1000),applyRemote,e=>{SY.st=(e&&e.code==="permission-denied")?"err":"off";SY.err=SY.st==="err"?"مرفوض: تأكد من كود الفريق":"";chip()});
+    chip();flush()}
+  catch(e){SY.ready=false;const ac=e&&String(e.code||"").startsWith("auth/")&&e.code!=="auth/network-request-failed";SY.st=(e&&(e.code==="permission-denied"))||ac?"err":"off";SY.err=ac?"فشل تسجيل الدخول لفايربيز ("+e.code+")":SY.st==="err"?"كود الفريق غلط أو مش مسموح":"";if(SY.st==="err")S.sync.joined=false;chip()}}
+function syncStop(){S.sync.on=false;if(SY.unsub){SY.unsub();SY.unsub=null}SY.ready=false;save();chip()}
+function uploadMine(){let n=0;S.counts.forEach(c=>{if(c.rem||c.sy)return;if(c.by&&c.by!==me())return;if(!c.by)c.by=me();S.sync.outbox[c.id]=recData(c);n++});save();flush();toast("تم تجهيز "+n+" عملية للرفع")}
+function syncCard(){const el=$("#synccard");if(!el)return;if(!window.FB_CONFIG||!window.FB){el.innerHTML="";return}
+  el.innerHTML=`<div class="card"><h2>المزامنة المباشرة</h2><p class="mut">كل التليفونات تشوف اللي اتجرد وبواسطة مين. لازم اسم العدّاد وكود الفريق.</p>
+   <label>كود الفريق</label><input id="scode" type="password" autocomplete="off" value="${esc(S.sync.code)}">
+   <div class="row" style="margin-top:8px"><button class="b ${S.sync.on?"red":"grn"}" id="son">${S.sync.on?"إيقاف المزامنة":"تشغيل المزامنة"}</button><button class="b sec" id="sup">رفع عملياتي القديمة</button></div>
+   <div class="mut" id="syst" style="margin-top:8px"></div></div>`;
+  $("#son").onclick=()=>{if(S.sync.on){syncStop();syncCard();return}
+    const code=$("#scode").value.trim();if(!me()){toast("اكتب اسم العدّاد الأول");return}if(!code){toast("اكتب كود الفريق");return}
+    S.sync.code=code;S.sync.on=true;S.sync.joined=false;save();syncStart();syncCard()};
+  $("#sup").onclick=()=>{if(!S.sync.on){toast("شغّل المزامنة الأول");return}uploadMine()};chip()}
+function loadSync(){if(!location.protocol.startsWith("http"))return;
+  const s=document.createElement("script");s.src="fb-config.js";s.onload=()=>{if(!window.FB_CONFIG)return;const f=document.createElement("script");f.src="fb.js";f.onload=()=>{if(S.sync.on)syncStart();if(tab==="data")syncCard()};document.head.appendChild(f)};document.head.appendChild(s)}
+setInterval(()=>{if(S.sync.on&&SY.st!=="err"&&(!SY.ready||pend())){if(!SY.ready)syncStart();else flush()}},8000);
+window.addEventListener("online",()=>{if(S.sync.on){if(!SY.ready)syncStart();else flush()}});
+window.addEventListener("offline",()=>{if(S.sync.on){SY.st="off";chip()}});
+load();render();chip();loadSync();
 if("serviceWorker" in navigator&&location.protocol.startsWith("http")){
   const had=!!navigator.serviceWorker.controller;let rl=false;
   navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!had||rl)return;rl=true;try{toast("تم التحديث")}catch(e){}setTimeout(()=>location.reload(),600)});
