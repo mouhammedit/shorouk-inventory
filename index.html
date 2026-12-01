@@ -90,6 +90,8 @@ function invItems(){IDX=null;RV++;RC.clear()}
 addEventListener("pagehide",flushSave);document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")flushSave()});
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const norm=v=>String(v==null?"":v).trim().replace(/[\u0660-\u0669]/g,d=>d.charCodeAt(0)-0x660).replace(/[\u06f0-\u06f9]/g,d=>d.charCodeAt(0)-0x6f0).toUpperCase();
+const qn=v=>{if(typeof v==="number")return v;let t=String(v==null?"":v).trim().replace(/[\u0660-\u0669]/g,d=>d.charCodeAt(0)-0x660).replace(/[\u06f0-\u06f9]/g,d=>d.charCodeAt(0)-0x6f0).replace(/[\u066b\u060c]/g,".").replace(/[\u066c\s]/g,"").replace(/\u2212|\u2013/g,"-");
+ if(/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(t))t=t.replace(/,/g,"");else t=t.replace(",",".");return /^-?\d*\.?\d+$|^-?\d+\.$/.test(t)?parseFloat(t):NaN};
 const num=v=>{if(typeof v==="number")return v;const n=parseFloat(norm(v).replace(/,/g,""));return isNaN(n)?0:n};
 const fmt=n=>(Math.round(n*1000)/1000).toLocaleString("en-US");
 function toast(m){const t=document.createElement("div");t.className="toast";t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2200)}
@@ -182,7 +184,7 @@ function lastList(){
   const l=S.counts.filter(c=>c.taskId===t.id&&!c.rem).slice(-8).reverse();
   el.innerHTML=l.length?l.map(c=>`<div class="rowitem"><div><b>${esc(c.code)}</b> <span class="mut">${esc(c.name||"")}</span></div><div class="row fit"><b>${fmt(c.qty)}</b><button class="b sm sec" data-e="${c.id}">تعديل</button><button class="b sm red" data-d="${c.id}">حذف</button></div></div>`).join(""):`<div class="mut">لا يوجد</div>`;
   el.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{const c=S.counts.find(x=>x.id===b.dataset.d);S.counts=S.counts.filter(x=>x.id!==b.dataset.d);if(c)syncVoid(c);save();vScan()});
-  el.querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>{const c=S.counts.find(x=>x.id===b.dataset.e);const v=prompt("الكمية الجديدة",c.qty);if(v!==null&&v.trim()!==""&&!isNaN(num(v))){c.qty=num(v);syncPush(c);save();vScan()}});
+  el.querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>{const c=S.counts.find(x=>x.id===b.dataset.e);const v=prompt("الكمية الجديدة",c.qty);if(v!==null&&v.trim()!==""&&!isNaN(qn(v))){c.qty=qn(v);syncPush(c);save();vScan()}});
 }
 function lookup(raw){
   const t=S.tasks.find(x=>x.id===S.activeTask);let code=String(raw||"").trim();if(!code)return;
@@ -213,13 +215,13 @@ function showRes(t,code,it){
    <div class="grid" style="margin-top:8px"><div class="stat"><b>${it?fmt(book):"-"}</b><span>الرصيد الدفتري</span></div><div class="stat"><b id="cnt">${fmt(counted)}</b><span>المجرود حتى الآن</span></div></div>
    <div class="row" style="margin-top:8px"><label style="margin:0;flex:1"><input type="radio" name="md" value="add" style="width:auto" checked> إضافة للمجرود</label>${S.sync&&S.sync.on?"":`<label style="margin:0;flex:1"><input type="radio" name="md" value="set" style="width:auto"> تحديد الكمية الفعلية (إجمالي)</label>`}</div>
    <label id="ql">الكمية المراد إضافتها</label>
-   <div class="row"><input id="qty" type="number" inputmode="decimal" step="any" value="1"><button class="b grn fit" id="add">إضافة</button></div>
+   <div class="row"><input id="qty" type="text" inputmode="decimal" autocomplete="off" value="1"><button class="b grn fit" id="add">إضافة</button></div>
    ${it?"":`<label>اسم/وصف البند (اختياري)</label><input id="nm">`}
    <div style="margin-top:8px" id="after"></div></div>`;
   if(it)$("#after").innerHTML=`النتيجة: ${tag(st)} الفرق <b dir="ltr">${fmt(counted-book)}</b>`;
   const taskCnt=countedFor(t.loc,c,t.id);
   document.querySelectorAll("[name=md]").forEach(r=>r.onchange=()=>{const set=r.value==="set"&&r.checked;if(!r.checked)return;$("#ql").textContent=set?"الكمية الفعلية الإجمالية لهذا البند في المهمة":"الكمية المراد إضافتها";$("#add").textContent=set?"تثبيت":"إضافة";$("#qty").value=set?taskCnt:1;$("#qty").select()});
-  $("#add").onclick=()=>{const set=document.querySelector("[name=md]:checked").value==="set"&&!(S.sync&&S.sync.on);const raw=$("#qty").value;if(raw===""||isNaN(num(raw))){toast("اكتب كمية");return}let q=num(raw);
+  $("#add").onclick=()=>{const set=document.querySelector("[name=md]:checked").value==="set"&&!(S.sync&&S.sync.on);const raw=$("#qty").value;if(raw===""||isNaN(qn(raw))){toast("اكتب كمية");return}let q=qn(raw);
     if(set){q=q-taskCnt;if(q===0){toast("الكمية مسجلة بالفعل");return}}else if(!q){toast("اكتب كمية");return}
     addCount(t,c,it?it.name:($("#nm")?$("#nm").value:""),q,false)};
   $("#qty").onkeydown=e=>{if(e.key==="Enter")$("#add").click()};
