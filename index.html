@@ -49,6 +49,33 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:6px 5px;b
 .hide{display:none!important}
 .pill{display:flex;gap:6px;flex-wrap:wrap}.pill button{flex:0 0 auto}
 .rowitem{display:flex;justify-content:space-between;gap:8px;align-items:center;border-bottom:1px solid var(--bd);padding:7px 0}
+@media(min-width:900px){
+ body{padding-bottom:24px}
+ header{padding:14px 26px}header h1{font-size:20px}.hd img{width:46px;height:46px}
+ main{max-width:1180px;padding:18px 26px 30px}
+ nav{justify-content:center;gap:4px;padding:6px 12px}
+ nav button{flex:0 0 auto;padding:9px 20px;border-radius:10px;font-size:14px}
+ nav button b{display:inline-block;font-size:17px;margin-inline-end:7px;vertical-align:-1px}
+ nav button.on{background:var(--stat)}
+ .card{padding:16px;margin-bottom:16px;border-radius:14px}
+ .card h2{font-size:18px;margin-bottom:10px}
+ .grid{grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:12px}
+ .stat b{font-size:26px}
+ .scroll{max-height:none}
+ table{font-size:14px}th,td{padding:8px 8px}
+ input,select,textarea{padding:10px 12px;font-size:15px}
+ button.b{padding:10px 18px}
+ .row{gap:12px}.row>*{flex:1 1 180px}
+ .res{max-width:780px;margin:12px auto 0}
+ .row>button{max-width:360px}
+ #reader{max-width:520px}
+ .toast{top:96px;font-size:15px}
+}
+@media(min-width:1500px){
+ main{max-width:1320px}
+}
+
+
 </style>
 </head>
 <body>
@@ -86,7 +113,7 @@ const $=(s,r=document)=>r.querySelector(s);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const KEY="shorouk_inventory_v1";
 let S={items:[],counts:[],tasks:[],bin:[],settings:{auto:false},activeTask:null,sync:{on:false,code:"",joined:false,uid:"",cursor:0,outbox:{}}};
-function load(){try{const j=localStorage.getItem(KEY);if(j)S=Object.assign(S,JSON.parse(j))}catch(e){}S.sync=Object.assign({on:false,code:"",joined:false,uid:"",cursor:0,outbox:{}},S.sync||{});S.settings=S.settings||{auto:false};S.bin=S.bin||[]}
+function load(){try{const j=localStorage.getItem(KEY);if(j)S=Object.assign(S,JSON.parse(j))}catch(e){}S.sync=Object.assign({on:false,code:"",joined:false,uid:"",cursor:0,cT:0,cI:0,out:{},outbox:{},needTasks:true,needItems:true},S.sync||{});S.sync.out=S.sync.out||{};if(S.sync.outbox&&Object.keys(S.sync.outbox).length){Object.keys(S.sync.outbox).forEach(k=>{S.sync.out["counts/"+k]=S.sync.outbox[k]});S.sync.outbox={}}S.settings=S.settings||{auto:false};S.bin=(S.bin||[]).filter(e=>e&&e.t&&e.t.id)}
 let CC=null,RV=0,RC=new Map(),IDX=null,svT=null;
 function persist(){svT=null;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast("تعذر الحفظ: المساحة ممتلئة")}}
 function save(){CC=null;RV++;RC.clear();if(!svT)svT=setTimeout(persist,300)}
@@ -112,6 +139,7 @@ function findItems(code,loc){const c=norm(code);if(!IDX||IDX.arr!==S.items||IDX.
   return [...s].sort((x,y)=>x-y).map(i=>S.items[i]).filter(i=>!loc||i.loc===loc)}
 function ccBuild(){CC=new Map();S.counts.forEach(x=>{const k=x.loc+"|"+norm(x.code);let o=CC.get(k);if(!o)CC.set(k,o={tot:0,t:new Map()});o.tot+=x.qty;o.t.set(x.taskId,(o.t.get(x.taskId)||0)+x.qty)})}
 function countedFor(loc,code,taskId){if(!CC)ccBuild();const o=CC.get(loc+"|"+norm(code));if(!o)return 0;return taskId?(o.t.get(taskId)||0):o.tot}
+function hasCountFor(loc,code){if(!CC)ccBuild();return CC.has(loc+"|"+norm(code))}
 function statusOf(book,counted,hasBook,hasCount){if(!hasBook)return"unk";if(!hasCount)return"none";const d=counted-book;return Math.abs(d)<1e-9?"ok":d<0?"short":"over"}
 const STAT={ok:["مطابق","t-ok"],short:["عجز","t-short"],over:["زيادة","t-over"],none:["لم يُجرد","t-none"],unk:["غير مسجل","t-unk"]};
 const tag=s=>`<span class="tag ${STAT[s][1]}">${STAT[s][0]}</span>`;
@@ -210,7 +238,7 @@ function candidates(raw){
 function resolveCode(raw,loc){for(const c of candidates(raw)){const m=findItems(c,loc);if(m.length)return{items:m,code:null}}return{items:[],code:null}}
 function showRes(t,code,it){
   const c=it?it.code:code;const counted=countedFor(t.loc,c);const book=it?it.book:0;
-  const st=statusOf(book,counted,!!it,counted>0||false);
+  const st=statusOf(book,counted,!!it,hasCountFor(t.loc,c));
   const cls=!it?"unk":st==="ok"?"ok":st==="short"?"short":st==="over"?"over":"";
   beep(!!it);
   const oth=othersFor(t.loc,c);
@@ -269,15 +297,15 @@ function vTasks(){
   <div class="card"><h2>المهام</h2><div class="pill" style="margin-bottom:8px">${["all","new","run","done"].map(k=>`<button class="b sm ${tf===k?"":"sec"}" data-f="${k}">${k==="all"?"الكل":TST[k]}</button>`).join("")}</div>
   <div id="tl2"></div></div>${S.bin.length?`<div class="card"><h2>🗑 مهام محذوفة (${S.bin.length})</h2><p class="mut">مهام اتحذفت بعملياتها. تقدر ترجّع أي مهمة منها، أو تمسحها نهائياً.</p><div id="binl"></div></div>`:""}`;
   $("#mk").onclick=()=>{const loc=($("#tnew").value.trim()||$("#tl").value||"").trim();if(!loc){toast("اختر الموقع (استورد الأرصدة أولاً أو اكتب موقعاً)");return}
-    const name=$("#tn").value.trim()||("جرد "+loc);const t={id:uid(),name,loc,status:"new",created:Date.now()};S.tasks.push(t);S.activeTask=t.id;save();toast("تم إنشاء المهمة");vTasks()};
+    const name=$("#tn").value.trim()||("جرد "+loc);const t={id:uid(),name,loc,status:"new",created:Date.now()};S.tasks.push(t);S.activeTask=t.id;syncTask(t);save();toast("تم إنشاء المهمة");vTasks()};
   document.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{tf=b.dataset.f;vTasks()});
   const l=S.tasks.filter(t=>tf==="all"||t.status===tf).slice().reverse();
   $("#tl2").innerHTML=l.length?l.map(t=>{const rs=report(t.loc,t.id).filter(r=>r.hasCount);const n=S.counts.filter(c=>c.taskId===t.id).length;return`<div class="rowitem" style="align-items:flex-start"><div><b>${esc(t.name)}</b> ${S.activeTask===t.id?"⭐":""}<div class="mut">${esc(t.loc)} - ${rs.length} بند - ${n} مسح</div></div><div class="pill">${statusTag(t.status)}<button class="b sm" data-a="${t.id}">اختيار</button><select data-s="${t.id}" style="width:auto;padding:5px">${Object.keys(TST).map(k=>`<option value="${k}" ${t.status===k?"selected":""}>${TST[k]}</option>`).join("")}</select><button class="b sm red" data-x="${t.id}">حذف</button></div></div>`}).join(""):`<div class="mut">لا توجد مهام</div>`;
   document.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>{S.activeTask=b.dataset.a;save();go("scan")});
-  document.querySelectorAll("[data-s]").forEach(b=>b.onchange=()=>{S.tasks.find(t=>t.id===b.dataset.s).status=b.value;save();vTasks()});
-  document.querySelectorAll("[data-x]").forEach(b=>b.onclick=()=>{if(b.dataset.c!=="1"){b.dataset.c="1";b.textContent="تأكيد الحذف";return}const id=b.dataset.x;const t=S.tasks.find(x=>x.id===id);if(!t)return;S.bin.push({t:t,cs:S.counts.filter(c=>c.taskId===id),ts:Date.now()});S.tasks=S.tasks.filter(x=>x.id!==id);S.counts=S.counts.filter(c=>c.taskId!==id);if(S.activeTask===id)S.activeTask=null;save();toast("انتقلت للمهام المحذوفة وتقدر ترجّعها");vTasks()});
+  document.querySelectorAll("[data-s]").forEach(b=>b.onchange=()=>{const _t=S.tasks.find(t=>t.id===b.dataset.s);if(!_t)return;_t.status=b.value;syncTask(_t);save();vTasks()});
+  document.querySelectorAll("[data-x]").forEach(b=>b.onclick=()=>{if(b.dataset.c!=="1"){b.dataset.c="1";b.textContent="تأكيد الحذف";return}const id=b.dataset.x;const t=S.tasks.find(x=>x.id===id);if(!t)return;S.bin.push({t:t,cs:S.counts.filter(c=>c.taskId===id),ts:Date.now()});S.tasks=S.tasks.filter(x=>x.id!==id);S.counts=S.counts.filter(c=>c.taskId!==id);if(S.activeTask===id)S.activeTask=null;syncTask(Object.assign({},t,{del:true}));save();toast("انتقلت للمهام المحذوفة وتقدر ترجّعها");vTasks()});
   const bl=$("#binl");if(bl){bl.innerHTML=S.bin.map((e,i)=>({e:e,i:i})).reverse().map(o=>`<div class="rowitem"><div><b>${esc(o.e.t.name)}</b><div class="mut">${esc(o.e.t.loc)} - ${o.e.cs.length} مسح - حُذفت ${new Date(o.e.ts).toLocaleString("en-GB")}</div></div><div class="pill"><button class="b sm" data-r="${o.i}">ترجيع</button><button class="b sm red" data-xx="${o.i}">حذف نهائي</button></div></div>`).join("");
-    document.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{const e=S.bin[+b.dataset.r];if(!e)return;let tt=S.tasks.find(t=>t.id===e.t.id)||S.tasks.find(t=>t.loc===e.t.loc&&norm(t.name)===norm(e.t.name));if(!tt){S.tasks.push(e.t);tt=e.t}const have=new Set(S.counts.map(c=>c.id));e.cs.forEach(c=>{if(!have.has(c.id)){if(c.taskId!==tt.id)c.taskId=tt.id;S.counts.push(c)}});S.bin.splice(+b.dataset.r,1);save();toast("تمت استعادة المهمة بعملياتها");vTasks()});
+    document.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{const e=S.bin[+b.dataset.r];if(!e)return;let tt=S.tasks.find(t=>t.id===e.t.id)||S.tasks.find(t=>t.loc===e.t.loc&&norm(t.name)===norm(e.t.name));if(!tt){S.tasks.push(e.t);tt=e.t}const have=new Set(S.counts.map(c=>c.id));e.cs.forEach(c=>{if(!have.has(c.id)){if(c.taskId!==tt.id)c.taskId=tt.id;S.counts.push(c)}});S.bin.splice(+b.dataset.r,1);if(tt)syncTask(Object.assign({},tt,{del:false}));save();toast("تمت استعادة المهمة بعملياتها");vTasks()});
     document.querySelectorAll("[data-xx]").forEach(b=>b.onclick=()=>{if(b.dataset.c!=="1"){b.dataset.c="1";b.textContent="تأكيد الحذف النهائي";return}S.bin.splice(+b.dataset.xx,1);save();toast("تم الحذف النهائي");vTasks()})}
 }
 let tf="all";
@@ -291,7 +319,9 @@ function vReports(){
   const all=report(rLoc,rTask||null),sm=summary(all);
   const cats=[...new Set(all.map(r=>r.cat).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ar"));if(rCat&&!cats.includes(rCat))rCat="";
   const rs=all.filter(r=>(rFilter==="all"||(rFilter==="multi"?r.multi:rFilter==="others"?!!(r.by&&Object.keys(r.by).some(k=>k!==me()&&k!=="-")):r.status===rFilter))&&(!rCat||r.cat===rCat));
-  const gs=cats.map(c=>({c,s:summary(all.filter(r=>r.cat===c))}));
+  const gs=cats.map(c=>({c,s:summary(all.filter(r=>r.cat===c))}));const unc=all.filter(r=>!r.cat);if(unc.length&&cats.length)gs.push({c:"بدون تصنيف",s:summary(unc)});
+  const byName={};all.forEach(r=>{if(!r.by)return;Object.entries(r.by).forEach(([k,v])=>{if(k==="-")return;const o=byName[k]=byName[k]||{n:0,q:0};o.n++;o.q+=v})});
+  const byKeys=Object.keys(byName).sort((a,b)=>byName[b].q-byName[a].q);
   $("#app").innerHTML=`<div class="card"><h2>تقرير الموقع</h2>
    <label>الموقع</label><select id="rl">${locs.map(l=>`<option ${l===rLoc?"selected":""}>${esc(l)}</option>`).join("")}</select>
    <label>المهمة</label><select id="rt"><option value="">كل المهام</option>${tasks.map(t=>`<option value="${t.id}" ${t.id===rTask?"selected":""}>${esc(t.name)}</option>`).join("")}</select>
@@ -300,6 +330,7 @@ function vReports(){
    <div class="stat"><b style="color:var(--bad)">${sm.short}</b><span>عجز</span></div><div class="stat"><b style="color:var(--warn)">${sm.over}</b><span>زيادة</span></div>
    <div class="stat"><b>${sm.none}</b><span>لم يُجرد</span></div><div class="stat"><b>${sm.unk}</b><span>غير مسجل بالدفتر</span></div></div></div>
   ${cats.length?`<div class="card"><h2>حسب التصنيف</h2><div class="scroll"><table><tr><th>التصنيف</th><th>البنود</th><th>مطابق</th><th>عجز</th><th>زيادة</th><th>لم يُجرد</th></tr>${gs.map(g=>`<tr><td>${esc(g.c)}</td><td>${g.s.items}</td><td>${g.s.ok}</td><td>${g.s.short}</td><td>${g.s.over}</td><td>${g.s.none}</td></tr>`).join("")}</table></div></div>`:""}
+  ${byKeys.length?`<div class="card"><h2>العدّادون (${byKeys.length})</h2><div class="scroll"><table><tr><th>العدّاد</th><th>بنود جرّدها</th><th>إجمالي الكمية</th></tr>${byKeys.map(k=>`<tr><td>${esc(k)}${k===me()?" (أنت)":""}</td><td>${byName[k].n}</td><td dir="ltr">${fmt(byName[k].q)}</td></tr>`).join("")}</table></div><p class="mut">العمود ده بيجمع مسح كل التليفونات المتزامنة.</p></div>`:""}
   <div class="card">${cats.length?`<label>التصنيف</label><select id="rc"><option value="">كل التصنيفات</option>${cats.map(c=>`<option ${c===rCat?"selected":""}>${esc(c)}</option>`).join("")}</select><div style="height:8px"></div>`:""}<div class="pill" style="margin-bottom:8px">${[["all","الكل"],["others","اتجرد من غيري"],["multi","أكتر من عدّاد"],["ok","مطابق"],["short","عجز"],["over","زيادة"],["none","لم يُجرد"],["unk","غير مسجل"]].map(f=>`<button class="b sm ${rFilter===f[0]?"":"sec"}" data-f="${f[0]}">${f[1]}</button>`).join("")}</div>
    <div class="scroll rt"><table><tr><th>الكود</th><th>البند</th><th>التصنيف</th><th>الدفتري</th><th>المجرود</th><th>زيادة</th><th>عجز</th><th>الحالة</th><th>العدّاد</th></tr>
    ${rs.slice(0,rLimit).map(r=>`<tr><td>${esc(r.code)}</td><td>${esc(r.name)}</td><td>${esc(r.cat)}</td><td>${r.hasBook?fmt(r.book):""}</td><td>${r.hasCount?fmt(r.counted):""}</td><td dir="ltr">${r.hasBook&&r.hasCount&&r.diff>1e-9?fmt(r.diff):""}</td><td dir="ltr">${r.hasBook&&r.hasCount&&r.diff<-1e-9?fmt(r.diff):""}</td><td>${tag(r.status)}</td><td>${r.by?Object.entries(r.by).map(([k,v])=>esc(k)+": "+fmt(v)).join("<br>"):""}${r.multi?" ⚠":""}</td></tr>`).join("")||`<tr><td colspan="9" class="mut">لا توجد نتائج</td></tr>`}</table></div>
@@ -345,6 +376,7 @@ function zipStore(files){const enc=new TextEncoder(),parts=[],cen=[];let off=0;c
     cen.push(new Uint8Array(ch.buffer),nm);off+=30+nm.length+data.length});
   let cl=0;cen.forEach(c=>cl+=c.length);const e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cl,true);e.setUint32(16,off,true);
   return new Blob([...parts,...cen,new Uint8Array(e.buffer)],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})}
+function logoBytes(){try{const b=Uint8Array.from(atob(LOGO_B64),c=>c.charCodeAt(0));if(b.length>2000&&b[0]===137&&b[1]===80&&b[2]===78&&b[3]===71&&b[4]===13&&b[5]===10&&b[6]===26&&b[7]===10)return b}catch(e){}return Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="),c=>c.charCodeAt(0))}
 function xWorkbook(sheets,names,img){const ct='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'+sheets.map((s,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")+'<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>';
   const rels='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>';
   const wr='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+sheets.map((s,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join("")+`<Relationship Id="rId${sheets.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
@@ -361,7 +393,7 @@ function exportReport(locs,tid){
   const info=all.map(o=>{const r=o.r,hb=r.hasBook,hc=r.hasCount,F=hb?r.book:null,G=hc?r.counted:null;let st,ov="",sh="";
     if(!hb)st="غير مسجل بالدفتر";else if(!hc)st="لم يُجرد";else{const d=rd(G-F);if(d===0)st="مطابق";else if(d<0){st="عجز";sh=d}else{st="زيادة";ov=d}}
     return{loc:o.loc,cat:r.cat||"",F:F,G:G,ov:ov,sh:sh,st:st,r:r}});
-  const rows=[],h={1:30,2:24,3:24,5:50,7:34,[HR]:36};
+  const rows=[],h={1:30,2:24,3:24,5:50,7:62,[HR]:36};
   const nt=tid?((S.tasks.find(t=>t.id===tid)||{}).name||""):"كل المهام";
   const cn=((S.settings&&S.settings.counter)||"").trim();
   rows[0]=[cE(0),cT("الشروق للهندسة والتجارة والمقاولات - قسم المخازن",SH.TITLE)];
@@ -375,19 +407,19 @@ function exportReport(locs,tid){
   const HB=`(${R("F")}<>"")*(${R("G")}<>"")`,DF=`ROUND(${R("G")}-${R("F")},6)`;
   rows[5]=[cF(`COUNTA(${R("B")})`,T.items,SH.KPI),cF(`SUMPRODUCT(${HB}*(${DF}=0))`,T.ok,SH.KPI),cF(`SUMPRODUCT(${HB}*(${DF}<0))`,T.sh,SH.KPI),cF(`SUMPRODUCT(${HB}*(${DF}>0))`,T.ov,SH.KPI),cF(`SUMPRODUCT((${R("F")}<>"")*(${R("G")}=""))`,T.no,SH.KPI),cF(`SUMPRODUCT(--(${R("F")}=""))`,T.un,SH.KPI),
     cF(`SUM(${R("I")})`,T.qs,SH.KPI),cF(`SUM(${R("H")})`,T.qo,SH.KPI),cF("G6+H6",rd(T.qs+T.qo),SH.KPI),cF("IF(B6+C6+D6+E6=0,0,(B6+C6+D6)/(B6+C6+D6+E6))",T.pr,SH.KPIP),cF("IF(B6+C6+D6=0,0,B6/(B6+C6+D6))",T.pm,SH.KPIP)];
-  rows[6]=[cT("قيمة العجز (ج.م)",SH.L_RED),cT("قيمة الزيادة (ج.م)",SH.L_YEL),cT("صافي قيمة الفرق (ج.م)",SH.LBL),cT("القيمة بتتحسب من عمود «سعر الوحدة» (K): اكتب السعر في أي بند وهتتحدّث الإجماليات لوحدها",SH.NOTE)];
+  rows[6]=[cT("قيمة العجز (ج.م)",SH.L_RED),cT("قيمة الزيادة (ج.م)",SH.L_YEL),cT("صافي قيمة الفرق (ج.م)",SH.LBL),cT("إجمالي القيمة الفعلية (ج.م)",SH.L_BLU),cT("إجمالي القيمة الدفترية (ج.م)",SH.L_BLU),cT("القيمة بتتحسب من عمود «سعر الوحدة» (K): اكتب السعر في أي بند وهتتحدّث الإجماليات لوحدها",SH.NOTE)];
   const vl=(st)=>info.filter(x=>false);
-  rows[7]=[cF(`SUMPRODUCT(${HB}*(${DF}<0)*${DF}*${R("K")})`,0,SH.KPIM),cF(`SUMPRODUCT(${HB}*(${DF}>0)*${DF}*${R("K")})`,0,SH.KPIM),cF("A8+B8",0,SH.KPIM)];
-  rows[HR-1]=["الموقع","كود البند","اسم البند","التصنيف","الوحدة","الرصيد الدفتري","المجرود","زيادة","عجز","الحالة","سعر الوحدة","قيمة الفرق","العدّادون","قيمة البند (ج.م)"].map(t=>cT(t,SH.H));
+  rows[7]=[cF(`SUM(${R("P")})`,0,SH.KPIM),cF(`SUM(${R("Q")})`,0,SH.KPIM),cF("A8+B8",0,SH.KPIM),cF(`SUM(${R("N")})`,0,SH.KPIM),cF(`SUM(${R("O")})`,0,SH.KPIM)];
+  rows[HR-1]=["الموقع","كود البند","اسم البند","التصنيف","الوحدة","الرصيد الدفتري","المجرود","زيادة","عجز","الحالة","سعر الوحدة","قيمة الفرق","العدّادون","القيمة الفعلية (ج.م)","القيمة الدفترية (ج.م)","قيمة العجز (ج.م)","قيمة الزيادة (ج.م)"].map(t=>cT(t,SH.H));
   info.forEach((o,i)=>{const r=D0+i,x=o.r;
     rows[D0-1+i]=[cT(o.loc,SH.TX),cT(x.code,SH.TX),cT(x.name,SH.TX),cT(o.cat,SH.TX),cT(x.unit,SH.NUM),o.F==null?cE(SH.NUM):cN(o.F,SH.NUM),o.G==null?cE(SH.NUM):cN(o.G,SH.NUM),
       cF(`IF(AND(F${r}<>"",G${r}<>"",ROUND(G${r}-F${r},6)>0),ROUND(G${r}-F${r},6),"")`,o.ov,SH.NUM),
       cF(`IF(AND(F${r}<>"",G${r}<>"",ROUND(G${r}-F${r},6)<0),ROUND(G${r}-F${r},6),"")`,o.sh,SH.NUM),
       cF(`IF(F${r}="","غير مسجل بالدفتر",IF(G${r}="","لم يُجرد",IF(ROUND(G${r}-F${r},6)=0,"مطابق",IF(G${r}<F${r},"عجز","زيادة"))))`,o.st,SH.CEN),
       cE(SH.PRICE),cF(`IF(OR(K${r}="",AND(H${r}="",I${r}="")),"",(N(H${r})+N(I${r}))*K${r})`,"",SH.MONEY),
-      cT((x.by?Object.entries(x.by).map(([k,v])=>k+": "+v).join(" · "):""),SH.NUM),cF(`IF(OR(K${r}="",G${r}=""),"",ROUND(G${r}*K${r},2))`,"",SH.MONEY)]});
-  const rng=`A${D0}:M${n}`,rule=(f,d,p)=>`<cfRule type="expression" dxfId="${d}" priority="${p}"><formula>${f}</formula></cfRule>`;
-  const main={rows:rows,h:h,cols:[15,13,26,13,9,13,12,11,11,22,12,13,30,14],merges:["A1:A3","B1:N1","B2:N2","B3:N3","D7:K7"],filter:`A${HR}:N${n}`,titles:`$${HR}:$${HR}`,sel:1,img:1,
+      cT((x.by?Object.entries(x.by).map(([k,v])=>k+": "+v).join(" · "):""),SH.NUM),cF(`IF(OR(K${r}="",G${r}=""),"",ROUND(G${r}*K${r},2))`,"",SH.MONEY),cF(`IF(OR(K${r}="",F${r}=""),"",ROUND(F${r}*K${r},2))`,"",SH.MONEY),cF(`IF(OR(K${r}="",F${r}="",G${r}="",ROUND(G${r}-F${r},6)>=0),"",ROUND((G${r}-F${r})*K${r},2))`,"",SH.MONEY),cF(`IF(OR(K${r}="",F${r}="",G${r}="",ROUND(G${r}-F${r},6)<=0),"",ROUND((G${r}-F${r})*K${r},2))`,"",SH.MONEY)]});
+  const rng=`A${D0}:Q${n}`,rule=(f,d,p)=>`<cfRule type="expression" dxfId="${d}" priority="${p}"><formula>${f}</formula></cfRule>`;
+  const main={rows:rows,h:h,cols:[14,12,24,12,9,12,11,10,10,18,11,12,24,14,14,14,14],merges:["A1:A3","B1:Q1","B2:Q2","B3:Q3","F7:K7"],filter:`A${HR}:Q${n}`,titles:`$${HR}:$${HR}`,sel:1,img:1,
     cf:`<conditionalFormatting sqref="${rng}">`+rule(`AND($F${D0}&lt;&gt;"",$G${D0}&lt;&gt;"",ROUND($G${D0}-$F${D0},6)&lt;0)`,0,1)+rule(`AND($F${D0}&lt;&gt;"",$G${D0}&lt;&gt;"",ROUND($G${D0}-$F${D0},6)&gt;0)`,1,2)+rule(`AND($F${D0}&lt;&gt;"",$G${D0}&lt;&gt;"",ROUND($G${D0}-$F${D0},6)=0)`,2,3)+rule(`AND($F${D0}&lt;&gt;"",$G${D0}="")`,3,4)+rule(`$F${D0}=""`,4,5)+"</conditionalFormatting>"};
   const P="'"+MS+"'!",PR=c=>`${P}$${c}$${D0}:$${c}$${n}`;
   const g=[],gh={};const hdr=["الموقع","التصنيف","البنود","مطابق","عجز","زيادة","لم يُجرد","غير مسجل","كمية العجز","كمية الزيادة","صافي الفرق","نسبة الإنجاز","نسبة المطابقة"];
@@ -403,9 +435,14 @@ function exportReport(locs,tid){
   const sec=(t)=>{g[rr]=[cT(t,SH.LBLR)];gmg.push(`A${rr+1}:M${rr+1}`);gh[rr+1]=26;rr++;g[rr]=hdr.map(t=>cT(t,SH.H));gh[rr+1]=34;rr++};
   if(locs.length>1){sec("حسب الموقع");locs.forEach(l=>{g[rr]=gRow(rr+1,l,null,x=>x.loc===l);rr++});rr++}
   sec("حسب التصنيف");
-  locs.forEach(l=>{const cs=[...new Set(info.filter(x=>x.loc===l).map(x=>x.cat))].sort((a,b)=>a.localeCompare(b,"ar"));cs.forEach(c=>{g[rr]=gRow(rr+1,l,c,x=>x.loc===l&&x.cat===c);rr++})});
+  locs.forEach(l=>{const cs=[...new Set(info.filter(x=>x.loc===l).map(x=>x.cat))].sort((a,b)=>(a===""?1:0)-(b===""?1:0)||a.localeCompare(b,"ar"));cs.forEach(c=>{g[rr]=gRow(rr+1,l,c,x=>x.loc===l&&x.cat===c);rr++})});
+  {const byN={};info.forEach(o=>{const b=o.r.by;if(!b)return;Object.entries(b).forEach(([k,v])=>{if(k==="-")return;const x=byN[k]=byN[k]||{n:0,q:0};x.n++;x.q+=v})});
+   const bk=Object.keys(byN).sort((a,b)=>byN[b].q-byN[a].q);
+   if(bk.length){rr++;g[rr]=[cT("حسب العدّاد",SH.LBLR)];gmg.push(`A${rr+1}:M${rr+1}`);gh[rr+1]=26;rr++;
+     g[rr]=[cT("العدّاد",SH.H),cT("بنود جرّدها",SH.H),cT("إجمالي الكمية",SH.H)];gh[rr+1]=30;rr++;
+     bk.forEach(k=>{g[rr]=[cT(k,SH.TX),cN(byN[k].n,SH.NUM),cN(byN[k].q,SH.NUM)];rr++})}}
   const gs={rows:g,h:gh,cols:[18,18,10,10,10,10,10,12,12,12,12,12,12],merges:gmg,titles:null,rtl:1,fit:1};
-  const bin=Uint8Array.from(atob(LOGO_B64),c=>c.charCodeAt(0));
+  const bin=logoBytes();
   const wbk=xWorkbook([main,gs],[MS,GS],bin);
   const nm="Inventory_Report_"+(locs.length===1?"Location":"All_Locations")+"_"+day()+".xlsx";
   try{const a=document.createElement("a");a.href=URL.createObjectURL(wbk);a.download=nm;document.body.appendChild(a);a.click();a.remove()}catch(e){toast("فشل التصدير")}
@@ -461,8 +498,9 @@ async function readXl(e){
   }catch(er){$("#prev").innerHTML=`<p style="color:var(--bad)">تعذر قراءة الملف</p>`}
 }
 function applyImp(replace){
+  const _before=S.items.slice();
   invItems();if(replace)S.items=pending;else{{const pos=new Map();S.items.forEach((x,k)=>pos.set(x.loc+"|"+norm(x.code),k));pending.forEach(p=>{const k=p.loc+"|"+norm(p.code);if(pos.has(k))S.items[pos.get(k)]=p;else{pos.set(k,S.items.length);S.items.push(p)}})}}
-  const n=pending.length;pending=null;save();toast("تم استيراد "+n+" بند");vData();
+  const n=pending.length;pending=null;save();syncItemsDiff(_before,S.items);toast("تم استيراد "+n+" بند");vData();
 }
 function tpl(){const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet([{"الموقع":"مشروع 1","الكود":"1001","البند":"حديد تسليح 12مم","التصنيف":"حديد","الوحدة":"طن","الكمية":25},{"الموقع":"مشروع 1","الكود":"1002","البند":"أسمنت","التصنيف":"مواد بناء","الوحدة":"كيس","الكمية":400}]),"الأرصدة");dl(wb,"Book_Balance_Template.xlsx")}
 function expCounts(){const wb=XLSX.utils.book_new();const tn=Object.fromEntries(S.tasks.map(t=>[t.id,t.name]));
@@ -470,6 +508,7 @@ function expCounts(){const wb=XLSX.utils.book_new();const tn=Object.fromEntries(
 function expBook(){const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(S.items.map(i=>({"الموقع":i.loc,"كود البند":i.code,"اسم البند":i.name,"التصنيف":i.cat||"","الوحدة":i.unit,"الرصيد الدفتري":i.book,"الباركود":i.barcode||""}))),"الأرصدة");dl(wb,"Book_Balances_"+day()+".xlsx")}
 function expJson(){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(Object.assign({},S,{sync:undefined}))],{type:"application/json"}));a.download="inventory_backup.json";document.body.appendChild(a);a.click();a.remove()}
 async function mergeJson(e){
+  const _before=S.items.slice();
   const out=$("#mgres");const files=[...e.target.files];if(!files.length)return;
   let addC=0,skipC=0,addT=0,addI=0,bad=0;const names=[];
   for(const f of files){let j;try{j=JSON.parse(await f.text());if(!Array.isArray(j.counts)||!Array.isArray(j.tasks))throw 0}catch(er){bad++;continue}
@@ -480,10 +519,10 @@ async function mergeJson(e){
     j.counts.forEach(c=>{if(!c||!c.id||have.has(c.id)){skipC++;return}have.add(c.id);const n=Object.assign({},c);n.taskId=tmap[c.taskId]||c.taskId;if(!n.by)n.by=fb;S.counts.push(n);addC++});
     {const ks=new Set(S.items.map(x=>x.loc+"|"+norm(x.code)));(Array.isArray(j.items)?j.items:[]).forEach(i=>{const k=i.loc+"|"+norm(i.code);if(!ks.has(k)){ks.add(k);S.items.push(i);addI++}})}invItems();
     names.push(label||f.name)}
-  save();
+  save();syncItemsDiff(_before,S.items);
   out.innerHTML=`<div class="card okbox">تم الدمج: <b>${addC}</b> مسح جديد، <b>${skipC}</b> كان موجود (اتخطّى)، ${addT} مهمة جديدة${addI?"، "+addI+" بند دفتري جديد":""}${bad?`، <span style="color:var(--bad)">${bad} ملف غير صالح</span>`:""}</div>`;
   e.target.value=""}
-async function impJson(e){const f=e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());if(!Array.isArray(j.items)||!Array.isArray(j.counts))throw 0;const keepSync=S.sync,keepCnt=(S.settings||{}).counter||"";S=Object.assign({items:[],counts:[],tasks:[],bin:[],settings:{auto:false},activeTask:null},j);S.bin=S.bin||[];invItems();S.sync=keepSync;S.sync.cursor=0;S.settings=Object.assign({},S.settings,{counter:keepCnt});save();toast("تمت الاستعادة");vData()}catch(er){toast("ملف غير صالح")}}
+async function impJson(e){const f=e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());if(!Array.isArray(j.items)||!Array.isArray(j.counts))throw 0;const keepSync=S.sync,keepCnt=(S.settings||{}).counter||"";S=Object.assign({items:[],counts:[],tasks:[],bin:[],settings:{auto:false},activeTask:null},j);S.bin=S.bin||[];invItems();S.sync=keepSync;S.sync.cursor=0;S.sync.cT=0;S.sync.cI=0;S.sync.needTasks=true;S.sync.needItems=true;S.sync.out={};S.sync.outbox={};S.settings=Object.assign({},S.settings,{counter:keepCnt});save();toast("تمت الاستعادة");vData()}catch(er){toast("ملف غير صالح")}}
 
 if(location.protocol.startsWith("http"))["manifest|manifest.json","icon|favicon.png","apple-touch-icon|apple-touch-icon.png"].forEach(x=>{const[a,b]=x.split("|");const l=document.createElement("link");l.rel=a;l.href=b;document.head.appendChild(l)});
 document.documentElement.style.setProperty("--h",document.querySelector("header").offsetHeight+"px");
@@ -494,23 +533,49 @@ function applyTheme(){const m=(S.settings&&S.settings.theme)||"auto";const dark=
   document.documentElement.dataset.theme=dark?"dark":"light";try{localStorage.setItem("cc_theme",m)}catch(e){}const tc=document.querySelector('meta[name=theme-color]');if(tc)tc.content=dark?"#0a2740":"#0f3d5e"}
 if(mq&&mq.addEventListener)mq.addEventListener("change",applyTheme);
 /* ---------- live sync (Firebase) ---------- */
-const me=()=>(S.settings&&S.settings.counter)||"";
+const me=()=>((S.settings&&S.settings.counter)||"").trim();
 function othersFor(loc,code){const c=norm(code),m=new Map();S.counts.forEach(x=>{if(x.loc!==loc||norm(x.code)!==c||!x.by||x.by===me())return;const o=m.get(x.by)||{by:x.by,qty:0,ts:0};o.qty+=x.qty;o.ts=Math.max(o.ts,x.ts||0);m.set(x.by,o)});return [...m.values()]}
 function refreshOthers(){const el=$("#others");if(!el)return;const t=S.tasks.find(x=>x.id===S.activeTask);if(!t||!(S.sync&&S.sync.on)){el.innerHTML="";return}
   const rows=report(t.loc,null).filter(r=>r.by&&Object.keys(r.by).some(k=>k!==me()&&k!=="-"));
   el.innerHTML=rows.length?`<div class="card"><h2>اتجرد من غيري (${rows.length})</h2><div class="scroll" style="max-height:220px;overflow:auto"><table><tr><th>الكود</th><th>البند</th><th>مين عدّه</th></tr>${rows.slice(0,60).map(r=>`<tr><td>${esc(r.code)}</td><td>${esc(r.name)}</td><td>${Object.entries(r.by).filter(([k])=>k!==me()).map(([k,v])=>esc(k)+": "+fmt(v)).join("<br>")}</td></tr>`).join("")}</table></div></div>`:""}
-const SY={load:"pending",st:"off",uid:"",unsub:null,inflight:new Set(),ready:false,err:"",ok:0,got:0,lastErr:"",lastRx:0};
-function pend(){return Object.keys(S.sync.outbox).length}
+const SY={load:"pending",st:"off",uid:"",ready:false,err:"",ok:0,got:0,lastErr:"",lastRx:0,inflight:new Set(),pollT:null,pollN:0,busy:false,seenT:new Set(),seenI:new Set(),first:true,seeding:false};
+function pend(){return Object.keys((S.sync&&S.sync.out)||{}).length}
 function chip(){const el=$("#syc");if(!el)return;if(!(S.sync&&S.sync.on)){el.classList.add("hide");return}el.classList.remove("hide");
   const p=pend();el.textContent=SY.st==="err"?"⚠ خطأ مزامنة":SY.st==="live"?(p?"⏳ "+p+" في الانتظار":"✓ متزامن"):(p?"⏸ غير متصل - "+p:"⏸ غير متصل");
   const sc=$("#syst");if(sc)sc.innerHTML=esc(SY.err||el.textContent)+`<div class="mut" dir="ltr" style="font-size:12px">sent ${SY.ok} | pending ${p} | received ${SY.got}${SY.lastRx?" @ "+new Date(SY.lastRx).toLocaleTimeString("en-GB"):""} | uid ${esc((SY.uid||"").slice(0,5))}${SY.lastErr?"<br>last error: "+esc(SY.lastErr):""}</div>`}
+/* ---- records sent to the server ---- */
 function recData(c){const t=S.tasks.find(x=>x.id===c.taskId);return{code:String(c.code),loc:String(c.loc),task:t?String(t.name):"",name:String(c.name||""),qty:Number(c.qty)||0,by:String(c.by||me()),ts:Number(c.ts)||Date.now(),void:false}}
-function syncPush(c){if(!S.sync.on||c.rem)return;if(!c.by)c.by=me();c.sy=0;S.sync.outbox[c.id]=recData(c);save();flush()}
-function syncVoid(c){if(!S.sync.on||c.rem)return;const d=recData(c);d.void=true;S.sync.outbox[c.id]=d;save();flush()}
+function taskRec(t){return{name:String(t.name||""),loc:String(t.loc||""),status:String(t.status||"new"),created:Number(t.created)||Date.now(),del:!!t.del}}
+function itemRec(i){return{loc:String(i.loc||""),code:String(i.code||""),name:String(i.name||""),cat:String(i.cat||""),unit:String(i.unit||""),book:Number(i.book)||0,barcode:String(i.barcode||""),del:!!i.del}}
+function h32(s,seed){let h=seed>>>0;for(let k=0;k<s.length;k++){h=((h<<5)+h+s.charCodeAt(k))|0}return(h>>>0).toString(36)}
+function itemId(i){const k=String(i.loc||"")+"|"+norm(String(i.code||""));return"i"+h32(k,5381)+h32(k,2166136261)}
+/* ---- queue ---- */
+function q(coll,id,data){if(!S.sync.on)return;S.sync.out[coll+"/"+id]=data;save()}
+function syncPush(c){if(!S.sync.on||c.rem)return;if(!c.by)c.by=me();c.sy=0;q("counts",c.id,recData(c));flush()}
+function syncVoid(c){if(!S.sync.on||c.rem)return;const d=recData(c);d.void=true;q("counts",c.id,d);flush()}
+function syncTask(t){if(!S.sync.on)return;t.sy=0;q("tasks",t.id,taskRec(t));flush()}
+function syncItem(i){if(!S.sync.on)return;q("items",itemId(i),itemRec(i));flush()}
+function syncItemsDiff(before,after){if(!S.sync||!S.sync.on)return 0;let n=0;
+  const key=x=>x.loc+"|"+norm(String(x.code||""));const bm=new Map((before||[]).map(x=>[key(x),x])),am=new Map((after||[]).map(x=>[key(x),x]));
+  am.forEach((v,k)=>{const o=bm.get(k);if(!o||o.name!==v.name||Number(o.book)!==Number(v.book)||(o.cat||"")!==(v.cat||"")||(o.unit||"")!==(v.unit||"")||(o.barcode||"")!==(v.barcode||"")||o.loc!==v.loc){q("items",itemId(v),itemRec(v));n++}});
+  bm.forEach((v,k)=>{if(!am.has(k)){q("items",itemId(v),Object.assign(itemRec(v),{del:true}));n++}});
+  if(n)flush();return n}
+/* ---- push ---- */
 function flush(){if(!S.sync.on||!SY.ready||!window.FB)return;
-  Object.keys(S.sync.outbox).forEach(id=>{if(SY.inflight.has(id))return;SY.inflight.add(id);const d=S.sync.outbox[id];
-    window.FB.put(id,d).then(()=>{SY.inflight.delete(id);if(S.sync.outbox[id]===d){delete S.sync.outbox[id];const c=S.counts.find(x=>x.id===id);if(c)c.sy=1;SY.ok++;SY.lastErr="";save()}chip()}).catch(e=>{SY.inflight.delete(id);const pd=e&&e.code==="permission-denied";SY.lastErr=((e&&(e.code||e.message))||"error")+" (item "+d.code+")";if(pd){SY.st="err";SY.err="مرفوض رفع البند "+d.code+": "+(e.code||"")}chip()})});chip()}
-function applyRemote(docs){let ch=false;SY.got+=docs.length;SY.lastRx=Date.now();
+  const keys=Object.keys(S.sync.out).filter(k=>!SY.inflight.has(k));if(!keys.length){chip();return}
+  const groups={};keys.forEach(k=>{const p=k.indexOf("/");const c=k.slice(0,p);(groups[c]=groups[c]||[]).push(k)});
+  Object.keys(groups).forEach(coll=>{
+    const batch=groups[coll].slice(0,300);if(!batch.length)return;
+    const list=batch.map(k=>({coll:coll,id:k.slice(coll.length+1),data:S.sync.out[k]}));
+    batch.forEach(k=>SY.inflight.add(k));
+    window.FB.write(list).then(()=>{batch.forEach(k=>{SY.inflight.delete(k);delete S.sync.out[k]});
+      list.forEach(x=>{if(x.coll==="counts"){const c=S.counts.find(y=>y.id===x.id);if(c)c.sy=1}});
+      SY.ok+=batch.length;SY.lastErr="";save();chip()})
+    .catch(e=>{batch.forEach(k=>SY.inflight.delete(k));const pd=e&&e.code==="permission-denied";
+      SY.lastErr=((e&&(e.code||e.message))||"error");if(pd){SY.st="err";SY.err="مرفوض من السيرفر: راجع كود الفريق أو القواعد"}chip()})});
+  chip()}
+/* ---- pull ---- */
+function applyCounts(docs){let ch=false;SY.got+=docs.length;SY.lastRx=Date.now();
   const idm=new Map();S.counts.forEach((x,k)=>idm.set(x.id,k));
   docs.forEach(({id,data:d,ms})=>{if(ms>S.sync.cursor)S.sync.cursor=ms;if(d.uid&&d.uid===SY.uid)return;
     const i=idm.has(id)?S.counts.findIndex(x=>x.id===id):-1;
@@ -518,36 +583,95 @@ function applyRemote(docs){let ch=false;SY.got+=docs.length;SY.lastRx=Date.now()
     if(i>=0){const c=S.counts[i];if(c.rem&&(c.qty!==d.qty||c.by!==d.by)){c.qty=d.qty;c.by=d.by;c.name=d.name||c.name;ch=true}return}
     if(idm.has(id))return;idm.set(id,1);
     let t=S.tasks.find(x=>x.loc===d.loc&&norm(x.name)===norm(d.task));
-    if(!t){t={id:uid(),name:d.task||"مهمة",loc:d.loc,status:"run"};S.tasks.push(t)}
+    if(!t){t={id:uid(),name:d.task||"مهمة",loc:d.loc,status:"run",ph:1};S.tasks.push(t)}
     S.counts.push({id,taskId:t.id,loc:d.loc,code:d.code,name:d.name||"",qty:d.qty,ts:d.ts||ms,by:d.by||"",rem:1,sy:1});ch=true});
-  save();if(ch){if(tab==="scan"||tab==="data")refreshOthers();else render()}chip()}
+  if(ch){save();if(tab==="scan"||tab==="data")refreshOthers();else if(!typing())render()}chip()}
+function typing(){const a=document.activeElement;return!!(a&&(a.tagName==="INPUT"||a.tagName==="TEXTAREA"||a.tagName==="SELECT"))}
+function applyTasks(docs){let ch=false;SY.got+=docs.length;SY.lastRx=Date.now();
+  docs.forEach(({id,data:d,ms})=>{if(ms>(S.sync.cT||0))S.sync.cT=ms;SY.seenT.add(id);if(d.uid&&d.uid===SY.uid)return;
+    let t=S.tasks.find(x=>x.id===id);
+    if(!t&&!d.del){t=S.tasks.find(x=>x.loc===(d.loc||"")&&norm(x.name)===norm(d.name||""));
+      if(t){const old=t.id;S.counts.forEach(c=>{if(c.taskId===old)c.taskId=id});if(S.activeTask===old)S.activeTask=id;t.id=id;t.ph=false;ch=true}}
+    if(d.del){if(t){S.bin.push({t:t,cs:S.counts.filter(c=>c.taskId===id),ts:Date.now()});S.tasks=S.tasks.filter(x=>x.id!==id);S.counts=S.counts.filter(c=>c.taskId!==id);if(S.activeTask===id)S.activeTask=null;ch=true}return}
+    if(t){if((t.sv||0)>=ms)return;t.name=d.name||t.name;t.loc=d.loc||t.loc;t.status=d.status||t.status;t.sv=ms;ch=true}
+    else{S.tasks.push({id:id,name:d.name||("جرد "+(d.loc||"")),loc:d.loc||"",status:d.status||"new",created:d.created||ms,sv:ms});ch=true}});
+  if(ch){save();if(!typing())render();chip()}}
+function applyItems(docs){let ch=false;SY.got+=docs.length;SY.lastRx=Date.now();
+  docs.forEach(({id,data:d,ms})=>{if(ms>(S.sync.cI||0))S.sync.cI=ms;SY.seenI.add(id);if(d.uid&&d.uid===SY.uid)return;
+    const pos=S.items.findIndex(x=>itemId(x)===id);
+    if(d.del){if(pos>=0){S.items.splice(pos,1);ch=true}return}
+    const rec={loc:d.loc||"",code:d.code||"",name:d.name||"",cat:d.cat||"",unit:d.unit||"",book:Number(d.book)||0,barcode:d.barcode||"",sv:ms};
+    if(pos>=0){if((S.items[pos].sv||0)>=ms)return;S.items[pos]=rec;ch=true}else{S.items.push(rec);ch=true}});
+  if(ch){invItems();save();if(!typing())render();chip()}}
+async function pullPages(coll,ck,apply){let g=0;while(g++<12){const docs=await window.FB.query(coll,S.sync[ck]||0,300);if(!docs.length)break;apply(docs);if(docs.length<300)break}}
+async function firstPull(){SY.first=true;await pullPages("counts","cursor",applyCounts);await pullPages("tasks","cT",applyTasks);await pullPages("items","cI",applyItems);SY.first=false}
+function seedMissing(){if(!S.sync.on)return 0;let n=0;
+  S.tasks.forEach(t=>{if(!SY.seenT.has(t.id)){q("tasks",t.id,taskRec(t));n++}});
+  S.items.forEach(i=>{const id=itemId(i);if(!SY.seenI.has(id)){q("items",id,itemRec(i));n++}});
+  S.counts.forEach(c=>{if(c.rem||c.sy)return;if(c.by&&c.by!==me())return;if(!c.by)c.by=me();q("counts",c.id,recData(c));n++});
+  if(n){SY.seeding=true;save();flush()}return n}
+/* ---- lifecycle ---- */
+function pollGap(){return(document.hidden?15000:(tab==="scan"||tab==="tasks")?5000:12000)}
+function stopPoll(){if(SY.pollT){clearTimeout(SY.pollT);SY.pollT=null}}
+function startPoll(){stopPoll();const tick=async()=>{SY.pollT=null;
+  if(!S.sync.on){return}
+  if(!SY.ready||!window.FB){SY.pollT=setTimeout(tick,Math.max(5000,pollGap()));return}
+  if(document.hidden){SY.pollT=setTimeout(tick,15000);return}
+  if(SY.busy){SY.pollT=setTimeout(tick,pollGap());return}
+  SY.busy=true;SY.pollN++;
+  try{
+    await pullPages("counts","cursor",applyCounts);
+    if(SY.pollN%2===1||S.sync.needTasks){await pullPages("tasks","cT",applyTasks);S.sync.needTasks=false}
+    if(SY.pollN%4===1||S.sync.needItems){await pullPages("items","cI",applyItems);S.sync.needItems=false}
+    SY.st="live";SY.err="";SY.lastRx=Date.now();
+  }catch(e){const pd=e&&e.code==="permission-denied";
+    SY.lastErr="pull: "+((e&&(e.code||e.message))||"error");
+    if(pd){SY.st="err";SY.err="مرفوض من السيرفر: راجع كود الفريق أو القواعد"}else if(e&&e.code==="unavailable"){SY.st="off"}}
+  finally{SY.busy=false;chip();if(S.sync.on)SY.pollT=setTimeout(tick,pollGap())}};
+  SY.pollT=setTimeout(tick,400)}
 async function syncStart(){if(!S.sync.on||!window.FB||!window.FB_CONFIG)return;SY.st="off";chip();
   try{await window.FB.init(window.FB_CONFIG);SY.uid=await window.FB.auth();
     if(S.sync.uid!==SY.uid){S.sync.joined=false;S.sync.uid=SY.uid}
     if(!S.sync.joined){await window.FB.join(S.sync.code,me());S.sync.joined=true;save()}
-    SY.ready=true;SY.err="";SY.st="live";
-    if(SY.unsub)SY.unsub();
-    SY.unsub=window.FB.listen(Math.max(0,S.sync.cursor-1000),applyRemote,e=>{SY.st=(e&&e.code==="permission-denied")?"err":"off";SY.lastErr="listen: "+((e&&(e.code||e.message))||"error");SY.err=SY.st==="err"?"مرفوض: تأكد من كود الفريق":"";chip()});
-    chip();flush()}
-  catch(e){SY.ready=false;const ac=e&&String(e.code||"").startsWith("auth/")&&e.code!=="auth/network-request-failed";SY.st=(e&&(e.code==="permission-denied"))||ac?"err":"off";SY.err=ac?"فشل تسجيل الدخول لفايربيز ("+e.code+")":SY.st==="err"?"كود الفريق غلط أو مش مسموح":"";if(SY.st==="err")S.sync.joined=false;chip()}}
-function syncStop(){S.sync.on=false;if(SY.unsub){SY.unsub();SY.unsub=null}SY.ready=false;save();chip()}
-function uploadMine(){let n=0;S.counts.forEach(c=>{if(c.rem||c.sy)return;if(c.by&&c.by!==me())return;if(!c.by)c.by=me();S.sync.outbox[c.id]=recData(c);n++});save();flush();toast("تم تجهيز "+n+" عملية للرفع")}
+    SY.ready=true;SY.err="";SY.st="live";chip();
+    await firstPull();seedMissing();startPoll();flush();chip()}
+  catch(e){SY.ready=false;const ac=e&&String(e.code||"").startsWith("auth/")&&e.code!=="auth/network-request-failed";
+    SY.st=(e&&(e.code==="permission-denied"))||ac?"err":"off";
+    SY.err=ac?"فشل تسجيل الدخول لفايربيز ("+e.code+")":SY.st==="err"?"كود الفريق غلط أو مش مسموح":"";
+    if(SY.st==="err")S.sync.joined=false;chip()}}
+function syncStop(){S.sync.on=false;stopPoll();SY.ready=false;save();chip()}
+function uploadMine(){if(!S.sync.on){toast("شغّل المزامنة الأول");return}
+  const n=seedMissing();toast(n?("تم تجهيز "+n+" حاجة للرفع"):"كل حاجة مرفوعة بالفعل")}
+async function testConn(){const el=$("#stestres");if(el)el.innerHTML=`<div class="mut">جاري الاختبار...</div>`;
+  if(!window.FB||!window.FB_CONFIG){if(el)el.innerHTML=`<div class="res bad">المزامنة مش محمّلة (لازم تفتح التطبيق من لينك https)</div>`;return}
+  try{await window.FB.init(window.FB_CONFIG);const r=await window.FB.probe();
+    const ok1=r.auth>0,ok2=r.refresh>=0,ok3=r.db>=0&&(r.ok||r.denied);
+    if(el)el.innerHTML=`<div class="res ${ok1&&ok2&&ok3?"ok":"bad"}"><div>تسجيل الدخول (identitytoolkit): ${ok1?"✅ شغال":"❌ فشل"} ${ok1?"("+r.auth+"ms)":""}</div>
+      <div>تجديد الجلسة (securetoken): ${ok2?"✅ شغال":"❌ فشل"} ${ok2?"("+r.refresh+"ms)":""}</div>
+      <div>قاعدة البيانات (firestore): ${ok3?"✅ شغال":"❌ فشل"} ${ok3?"("+r.db+"ms)":""}</div>${r.denied?"<div class='mut'>القراءة مرفوضة لأنك لسه مش عضو — ده طبيعي قبل تشغيل المزامنة بكود الفريق.</div>":""}${r.err?`<div class="mut" dir="ltr">${esc(r.err)}</div>`:""}</div>`;
+    toast(ok1&&ok2&&ok3?"التلات نقاط شغالة":"فيه نقطة مش شغالة")}
+  catch(e){if(el)el.innerHTML=`<div class="res bad">فشل الاختبار: ${esc((e&&(e.code||e.message))||"خطأ")}</div>`}}
 function syncCard(){const el=$("#synccard");if(!el)return;
-  if(!window.FB_CONFIG||!window.FB){const m=!location.protocol.startsWith("http")?"المزامنة بتشتغل من رابط التطبيق على النت (https) مش من الملف المحفوظ على الموبايل.":SY.load==="fail"?"تعذّر تحميل ملفات المزامنة (fb.js / fb-config.js). اتأكد إن الملفات السبعة كلها مرفوعة في الريبو وإن النت شغال، وبعدين ريفريش.":"جاري تحميل المزامنة...";
+  if(!window.FB_CONFIG||!window.FB){const m=!location.protocol.startsWith("http")?"المزامنة بتشتغل من رابط التطبيق على النت (https) مش من الملف المحفوظ على الموبايل.":SY.load==="fail"?"تعذّر تحميل ملفات المزامنة (fb.js / fb-config.js). اتأكد إن الملفات مرفوعة في الريبو وإن النت شغال، وبعدين ريفريش.":"جاري تحميل المزامنة...";
     el.innerHTML=`<div class="card"><h2>المزامنة المباشرة</h2><p class="mut">${m}</p></div>`;return}
-  el.innerHTML=`<div class="card"><h2>المزامنة المباشرة</h2><p class="mut">كل التليفونات تشوف اللي اتجرد وبواسطة مين. لازم اسم العدّاد وكود الفريق.</p>
+  el.innerHTML=`<div class="card"><h2>المزامنة المباشرة</h2>
+   <p class="mut">كل الأجهزة (موبايل أو لابتوب) بتشوف نفس المهام ونفس الأصناف ونفس عمليات الجرد، وكل بند مكتوب مين جرّده. اسمك الحالي: <b>${esc(me()||"غير محدد")}</b></p>
    <label>كود الفريق</label><input id="scode" type="password" autocomplete="off" value="${esc(S.sync.code)}">
-   <div class="row" style="margin-top:8px"><button class="b ${S.sync.on?"red":"grn"}" id="son">${S.sync.on?"إيقاف المزامنة":"تشغيل المزامنة"}</button><button class="b sec" id="sup">رفع عملياتي القديمة</button></div>
-   <div class="mut" id="syst" style="margin-top:8px"></div></div>`;
+   <div class="row" style="margin-top:8px"><button class="b ${S.sync.on?"red":"grn"}" id="son">${S.sync.on?"إيقاف المزامنة":"تشغيل المزامنة"}</button><button class="b sec" id="sup">رفع كل بياناتي</button></div>
+   <div class="row" style="margin-top:8px"><button class="b sec" id="stest">اختبار الاتصال</button></div>
+   <div class="mut" id="syst" style="margin-top:8px"></div><div id="stestres"></div></div>`;
   $("#son").onclick=()=>{if(S.sync.on){syncStop();syncCard();return}
-    const code=$("#scode").value.trim();if(!me()){toast("اكتب اسم العدّاد الأول");return}if(!code){toast("اكتب كود الفريق");return}
-    S.sync.code=code;S.sync.on=true;S.sync.joined=false;save();syncStart();syncCard()};
-  $("#sup").onclick=()=>{if(!S.sync.on){toast("شغّل المزامنة الأول");return}uploadMine()};chip()}
+    const code=$("#scode").value.trim();if(!me()){toast("اكتب اسم العدّاد الأول (تحت)");return}if(!code){toast("اكتب كود الفريق");return}
+    S.sync.code=code;S.sync.on=true;S.sync.joined=false;S.sync.needTasks=true;S.sync.needItems=true;save();syncStart();syncCard()};
+  $("#sup").onclick=()=>uploadMine();
+  $("#stest").onclick=()=>testConn();
+  chip()}
 function loadSync(){if(!location.protocol.startsWith("http"))return;
   const fail=()=>{SY.load="fail";if(tab==="data")syncCard()};const s=document.createElement("script");s.src="fb-config.js";s.onerror=fail;s.onload=()=>{if(!window.FB_CONFIG){fail();return}const f=document.createElement("script");f.src="fb.js";f.onerror=fail;f.onload=()=>{SY.load="ok";if(S.sync.on)syncStart();if(tab==="data")syncCard()};document.head.appendChild(f)};document.head.appendChild(s)}
 setInterval(()=>{if(S.sync&&S.sync.on&&SY.st!=="err"&&(!SY.ready||pend())){if(!SY.ready)syncStart();else flush()}},8000);
-window.addEventListener("online",()=>{if(S.sync&&S.sync.on){if(!SY.ready)syncStart();else flush()}});
+window.addEventListener("online",()=>{if(S.sync&&S.sync.on){SY.st="off";if(!SY.ready)syncStart();else{S.sync.needTasks=true;S.sync.needItems=true;flush()}}});
 window.addEventListener("offline",()=>{if(S.sync&&S.sync.on){SY.st="off";chip()}});
+document.addEventListener("visibilitychange",()=>{if(S.sync&&S.sync.on&&SY.ready&&!document.hidden){S.sync.needTasks=true;S.sync.needItems=true;if(SY.pollT){clearTimeout(SY.pollT);SY.pollT=null}startPoll()}});
 load();applyTheme();render();chip();setTimeout(loadSync,700);
 if("serviceWorker" in navigator&&location.protocol.startsWith("http")){
   const had=!!navigator.serviceWorker.controller;let rl=false;
