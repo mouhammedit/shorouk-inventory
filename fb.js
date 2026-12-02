@@ -16,6 +16,10 @@ async function jf(url,opt){var r;try{r=await fetch(url,opt)}catch(e){throw err("
   return j}
 async function signUp(){var j=await jf(authHost()+"/v1/accounts:signUp?key="+cfg.apiKey,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({returnSecureToken:true})});
   cred={uid:j.localId,id:j.idToken,ref:j.refreshToken,exp:Date.now()+(+j.expiresIn||3600)*1000};store()}
+async function lookup(){var j=await jf(authHost()+"/v1/accounts:lookup?key="+cfg.apiKey,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({idToken:cred.id})});
+  if(!j||!j.users||!j.users.length)throw err("unauthenticated","no user");
+  var u=j.users[0];if(u.localId&&u.localId!==cred.uid){cred.uid=u.localId;store()}
+  return j}
 async function refresh(){var j=await jf(tokenHost()+"/v1/token?key="+cfg.apiKey,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"grant_type=refresh_token&refresh_token="+encodeURIComponent(cred.ref)});
   cred={uid:j.user_id||cred.uid,id:j.id_token,ref:j.refresh_token||cred.ref,exp:Date.now()+(+j.expires_in||3600)*1000};store()}
 async function token(){if(!cred)await signUp();else if(cred.exp-Date.now()<300000){try{await refresh()}catch(e){if(e.code==="unavailable"&&cred.exp>Date.now())return cred.id;await signUp()}}return cred.id}
@@ -57,18 +61,35 @@ window.FB={
   /* incremental read: documents whose server timestamp is newer than sinceMs */
   query:async function(coll,sinceMs,limit){return pull(coll,sinceMs,limit)},
   /* connectivity + permission check, no data written */
-  probe:async function(){var r={auth:0,refresh:0,db:0,ok:false,err:""};
+  probe:async function(){var r={auth:0,refresh:0,db:0,ok:false,denied:false,reach:false,tok:false,renewed:false,err:""};
     var t0=Date.now();
-    try{if(!cred)await signUp();else if(cred.exp-Date.now()<120000)await refresh();r.auth=Date.now()-t0}
-    catch(e){r.err=(e&&(e.code||e.message))||"auth";return r}
+    try{
+      if(!cred){await signUp()}else{await lookup()}
+      r.reach=true;r.tok=true;r.auth=Math.max(Date.now()-t0,1);
+    }catch(e){
+      if(!e||!e.status){r.auth=Date.now()-t0;r.err="auth:network";return r}
+      r.reach=true;
+      try{await signUp();r.tok=true;r.renewed=true;r.auth=Math.max(Date.now()-t0,1)}
+      catch(e2){r.auth=Date.now()-t0;r.err="auth:"+((e2&&(e2.code||e2.message))||"err");return r}
+    }
     var t2=Date.now();
-    try{if(cred&&cred.ref){await refresh();r.refresh=Date.now()-t2}else r.refresh=-1}
-    catch(e){r.refresh=-1;r.err="refresh:"+((e&&(e.code||e.message))||"err")}
+    if(cred&&cred.ref){
+      try{await refresh();r.refresh=Math.max(Date.now()-t2,1)}
+      catch(e){
+        if(!e||!e.status){r.refresh=-1;r.err="refresh:network"}
+        else{try{await signUp();r.refresh=-2;r.renewed=true}
+             catch(e2){r.refresh=-1;r.err="refresh:"+((e&&(e.code||e.message))||"err")}}
+      }
+    }else r.refresh=-2;
     var t1=Date.now();
     try{await jf(fs()+"/counts?pageSize=1",{headers:await hdr()});r.db=Date.now()-t1;r.ok=true}
     catch(e){r.db=Date.now()-t1;
       if(e&&(e.code==="permission-denied"||e.code==="not-found")){r.ok=true;r.denied=true}
-      else if(!r.err)r.err=(e&&(e.code||e.message))||"db"}
+      else if(e&&e.code==="unauthenticated"){
+        try{await signUp();await jf(fs()+"/counts?pageSize=1",{headers:await hdr()});r.db=Date.now()-t1;r.ok=true;r.renewed=true}
+        catch(e2){if(e2&&e2.code==="permission-denied"){r.ok=true;r.denied=true}else if(!r.err)r.err="db:"+((e2&&(e2.code||e2.message))||"err")}
+      }
+      else if(!r.err)r.err="db:"+((e&&(e.code||e.message))||"err")}
     return r}
 };
 })();

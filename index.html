@@ -538,10 +538,14 @@ function othersFor(loc,code){const c=norm(code),m=new Map();S.counts.forEach(x=>
 function refreshOthers(){const el=$("#others");if(!el)return;const t=S.tasks.find(x=>x.id===S.activeTask);if(!t||!(S.sync&&S.sync.on)){el.innerHTML="";return}
   const rows=report(t.loc,null).filter(r=>r.by&&Object.keys(r.by).some(k=>k!==me()&&k!=="-"));
   el.innerHTML=rows.length?`<div class="card"><h2>اتجرد من غيري (${rows.length})</h2><div class="scroll" style="max-height:220px;overflow:auto"><table><tr><th>الكود</th><th>البند</th><th>مين عدّه</th></tr>${rows.slice(0,60).map(r=>`<tr><td>${esc(r.code)}</td><td>${esc(r.name)}</td><td>${Object.entries(r.by).filter(([k])=>k!==me()).map(([k,v])=>esc(k)+": "+fmt(v)).join("<br>")}</td></tr>`).join("")}</table></div></div>`:""}
-const SY={load:"pending",st:"off",uid:"",ready:false,err:"",ok:0,got:0,lastErr:"",lastRx:0,inflight:new Set(),pollT:null,pollN:0,busy:false,seenT:new Set(),seenI:new Set(),first:true,seeding:false};
+const SY={load:"pending",st:"off",uid:"",ready:false,err:"",ok:0,got:0,lastErr:"",lastRx:0,inflight:new Set(),pollT:null,pollN:0,busy:false,seenT:new Set(),seenI:new Set(),first:true,seeding:false,old:false};
+const NEED=["init","auth","uid","join","write","query","probe"];
+function fbMiss(){if(!window.FB)return"FB";for(const k of NEED){if(typeof window.FB[k]!=="function")return k}return""}
+function isOld(e){return !!(e&&/is not a function|is not defined/.test(String(e.message||"")))}
+const OLDMSG="ملفات المزامنة على الجهاز قديمة (نسخة قديمة من fb.js). اعمل تحديث للصفحة، ولو الرسالة لسه بتظهر امسح بيانات الموقع من إعدادات المتصفح، وبعدها افتح التطبيق تاني.";
 function pend(){return Object.keys((S.sync&&S.sync.out)||{}).length}
 function chip(){const el=$("#syc");if(!el)return;if(!(S.sync&&S.sync.on)){el.classList.add("hide");return}el.classList.remove("hide");
-  const p=pend();el.textContent=SY.st==="err"?"⚠ خطأ مزامنة":SY.st==="live"?(p?"⏳ "+p+" في الانتظار":"✓ متزامن"):(p?"⏸ غير متصل - "+p:"⏸ غير متصل");
+  const p=pend();el.textContent=SY.old?"⚠ حدّث الصفحة":SY.st==="err"?"⚠ خطأ مزامنة":SY.st==="live"?(p?"⏳ "+p+" في الانتظار":"✓ متزامن"):(p?"⏸ غير متصل - "+p:"⏸ غير متصل");
   const sc=$("#syst");if(sc)sc.innerHTML=esc(SY.err||el.textContent)+`<div class="mut" dir="ltr" style="font-size:12px">sent ${SY.ok} | pending ${p} | received ${SY.got}${SY.lastRx?" @ "+new Date(SY.lastRx).toLocaleTimeString("en-GB"):""} | uid ${esc((SY.uid||"").slice(0,5))}${SY.lastErr?"<br>last error: "+esc(SY.lastErr):""}</div>`}
 /* ---- records sent to the server ---- */
 function recData(c){const t=S.tasks.find(x=>x.id===c.taskId);return{code:String(c.code),loc:String(c.loc),task:t?String(t.name):"",name:String(c.name||""),qty:Number(c.qty)||0,by:String(c.by||me()),ts:Number(c.ts)||Date.now(),void:false}}
@@ -572,7 +576,7 @@ function flush(){if(!S.sync.on||!SY.ready||!window.FB)return;
       list.forEach(x=>{if(x.coll==="counts"){const c=S.counts.find(y=>y.id===x.id);if(c)c.sy=1}});
       SY.ok+=batch.length;SY.lastErr="";save();chip()})
     .catch(e=>{batch.forEach(k=>SY.inflight.delete(k));const pd=e&&e.code==="permission-denied";
-      SY.lastErr=((e&&(e.code||e.message))||"error");if(pd){SY.st="err";SY.err="مرفوض من السيرفر: راجع كود الفريق أو القواعد"}chip()})});
+      SY.lastErr=((e&&(e.code||e.message))||"error");if(isOld(e)){SY.old=true;SY.st="err";SY.err=OLDMSG}else if(pd){SY.st="err";SY.err="مرفوض من السيرفر: راجع كود الفريق أو القواعد"}chip()})});
   chip()}
 /* ---- pull ---- */
 function applyCounts(docs){let ch=false;SY.got+=docs.length;SY.lastRx=Date.now();
@@ -626,32 +630,39 @@ function startPoll(){stopPoll();const tick=async()=>{SY.pollT=null;
     SY.st="live";SY.err="";SY.lastRx=Date.now();
   }catch(e){const pd=e&&e.code==="permission-denied";
     SY.lastErr="pull: "+((e&&(e.code||e.message))||"error");
-    if(pd){SY.st="err";SY.err="مرفوض من السيرفر: راجع كود الفريق أو القواعد"}else if(e&&e.code==="unavailable"){SY.st="off"}}
+    if(isOld(e)){SY.old=true;SY.st="err";SY.err=OLDMSG}else if(pd){SY.st="err";SY.err="مرفوض من السيرفر: راجع كود الفريق أو القواعد"}else if(e&&e.code==="unavailable"){SY.st="off"}}
   finally{SY.busy=false;chip();if(S.sync.on)SY.pollT=setTimeout(tick,pollGap())}};
   SY.pollT=setTimeout(tick,400)}
-async function syncStart(){if(!S.sync.on||!window.FB||!window.FB_CONFIG)return;SY.st="off";chip();
+async function syncStart(){if(!S.sync.on||!window.FB||!window.FB_CONFIG)return;
+  if(fbMiss()){SY.ready=false;SY.old=true;SY.st="err";SY.err=OLDMSG;chip();if(tab==="data")syncCard();return}
+  SY.old=false;SY.st="off";chip();
   try{await window.FB.init(window.FB_CONFIG);SY.uid=await window.FB.auth();
     if(S.sync.uid!==SY.uid){S.sync.joined=false;S.sync.uid=SY.uid}
     if(!S.sync.joined){await window.FB.join(S.sync.code,me());S.sync.joined=true;save()}
     SY.ready=true;SY.err="";SY.st="live";chip();
     await firstPull();seedMissing();startPoll();flush();chip()}
-  catch(e){SY.ready=false;const ac=e&&String(e.code||"").startsWith("auth/")&&e.code!=="auth/network-request-failed";
+  catch(e){SY.ready=false;if(isOld(e)){SY.old=true;SY.st="err";SY.err=OLDMSG;chip();return}const ac=e&&String(e.code||"").startsWith("auth/")&&e.code!=="auth/network-request-failed";
     SY.st=(e&&(e.code==="permission-denied"))||ac?"err":"off";
     SY.err=ac?"فشل تسجيل الدخول لفايربيز ("+e.code+")":SY.st==="err"?"كود الفريق غلط أو مش مسموح":"";
     if(SY.st==="err")S.sync.joined=false;chip()}}
 function syncStop(){S.sync.on=false;stopPoll();SY.ready=false;save();chip()}
-function uploadMine(){if(!S.sync.on){toast("شغّل المزامنة الأول");return}
+function uploadMine(){if(fbMiss()){toast("حدّث الصفحة الأول (ملفات المزامنة قديمة)");return}if(!S.sync.on){toast("شغّل المزامنة الأول");return}
   const n=seedMissing();toast(n?("تم تجهيز "+n+" حاجة للرفع"):"كل حاجة مرفوعة بالفعل")}
 async function testConn(){const el=$("#stestres");if(el)el.innerHTML=`<div class="mut">جاري الاختبار...</div>`;
   if(!window.FB||!window.FB_CONFIG){if(el)el.innerHTML=`<div class="res bad">المزامنة مش محمّلة (لازم تفتح التطبيق من لينك https)</div>`;return}
+  const miss=fbMiss();if(miss){if(el)el.innerHTML=`<div class="res bad">${OLDMSG}<div class="mut" dir="ltr">${esc("FB."+miss+" مش موجود")}</div></div>`;return}
   try{await window.FB.init(window.FB_CONFIG);const r=await window.FB.probe();
-    const ok1=r.auth>0,ok2=r.refresh>=0,ok3=r.db>=0&&(r.ok||r.denied);
-    if(el)el.innerHTML=`<div class="res ${ok1&&ok2&&ok3?"ok":"bad"}"><div>تسجيل الدخول (identitytoolkit): ${ok1?"✅ شغال":"❌ فشل"} ${ok1?"("+r.auth+"ms)":""}</div>
-      <div>تجديد الجلسة (securetoken): ${ok2?"✅ شغال":"❌ فشل"} ${ok2?"("+r.refresh+"ms)":""}</div>
-      <div>قاعدة البيانات (firestore): ${ok3?"✅ شغال":"❌ فشل"} ${ok3?"("+r.db+"ms)":""}</div>${r.denied?"<div class='mut'>القراءة مرفوضة لأنك لسه مش عضو — ده طبيعي قبل تشغيل المزامنة بكود الفريق.</div>":""}${r.err?`<div class="mut" dir="ltr">${esc(r.err)}</div>`:""}</div>`;
+    const ok1=!!(r.reach&&r.tok),ok2=r.refresh!==-1,ok3=r.db>=0&&(r.ok||r.denied);
+    const ms=v=>v>0?` (${v}ms)`:"";
+    const l2=r.refresh===-2?"✅ شغال (الجلسة سارية، مش محتاج تجديد)":(ok2?"✅ شغال"+ms(r.refresh):"❌ فشل");
+    const errTxt=!r.err?"":(r.err.indexOf("network")>=0?"مفيش اتصال بالسيرفر — اتأكد من النت أو إن الشبكة مش بتحجب googleapis":r.err);
+    if(el)el.innerHTML=`<div class="res ${ok1&&ok2&&ok3?"ok":"bad"}"><div>تسجيل الدخول (identitytoolkit): ${ok1?"✅ شغال"+ms(r.auth):"❌ فشل"}</div>
+      <div>تجديد الجلسة (securetoken): ${l2}</div>
+      <div>قاعدة البيانات (firestore): ${ok3?"✅ شغال"+ms(r.db):"❌ فشل"}</div>${r.denied?"<div class='mut'>القراءة مرفوضة لأنك لسه مش عضو — ده طبيعي قبل تشغيل المزامنة بكود الفريق.</div>":""}${r.renewed?"<div class='mut'>الجلسة اتجددت تلقائيًا.</div>":""}${errTxt?`<div class="mut" dir="auto">${esc(errTxt)}</div>`:""}</div>`;
     toast(ok1&&ok2&&ok3?"التلات نقاط شغالة":"فيه نقطة مش شغالة")}
   catch(e){if(el)el.innerHTML=`<div class="res bad">فشل الاختبار: ${esc((e&&(e.code||e.message))||"خطأ")}</div>`}}
 function syncCard(){const el=$("#synccard");if(!el)return;
+  if(window.FB&&fbMiss()){el.innerHTML=`<div class="card"><h2>المزامنة المباشرة</h2><div class="res bad">${OLDMSG}</div><div class="row" style="margin-top:8px"><button class="b sec" id="sreload">تحديث الصفحة</button></div></div>`;const rb=$("#sreload");if(rb)rb.onclick=()=>location.reload();return}
   if(!window.FB_CONFIG||!window.FB){const m=!location.protocol.startsWith("http")?"المزامنة بتشتغل من رابط التطبيق على النت (https) مش من الملف المحفوظ على الموبايل.":SY.load==="fail"?"تعذّر تحميل ملفات المزامنة (fb.js / fb-config.js). اتأكد إن الملفات مرفوعة في الريبو وإن النت شغال، وبعدين ريفريش.":"جاري تحميل المزامنة...";
     el.innerHTML=`<div class="card"><h2>المزامنة المباشرة</h2><p class="mut">${m}</p></div>`;return}
   el.innerHTML=`<div class="card"><h2>المزامنة المباشرة</h2>
@@ -667,7 +678,7 @@ function syncCard(){const el=$("#synccard");if(!el)return;
   $("#stest").onclick=()=>testConn();
   chip()}
 function loadSync(){if(!location.protocol.startsWith("http"))return;
-  const fail=()=>{SY.load="fail";if(tab==="data")syncCard()};const s=document.createElement("script");s.src="fb-config.js";s.onerror=fail;s.onload=()=>{if(!window.FB_CONFIG){fail();return}const f=document.createElement("script");f.src="fb.js";f.onerror=fail;f.onload=()=>{SY.load="ok";if(S.sync.on)syncStart();if(tab==="data")syncCard()};document.head.appendChild(f)};document.head.appendChild(s)}
+  const fail=()=>{SY.load="fail";if(tab==="data")syncCard()};const s=document.createElement("script");s.src="fb-config.js?v=26";s.onerror=fail;s.onload=()=>{if(!window.FB_CONFIG){fail();return}const f=document.createElement("script");f.src="fb.js?v=26";f.onerror=fail;f.onload=()=>{SY.load="ok";if(S.sync.on)syncStart();if(tab==="data")syncCard()};document.head.appendChild(f)};document.head.appendChild(s)}
 setInterval(()=>{if(S.sync&&S.sync.on&&SY.st!=="err"&&(!SY.ready||pend())){if(!SY.ready)syncStart();else flush()}},8000);
 window.addEventListener("online",()=>{if(S.sync&&S.sync.on){SY.st="off";if(!SY.ready)syncStart();else{S.sync.needTasks=true;S.sync.needItems=true;flush()}}});
 window.addEventListener("offline",()=>{if(S.sync&&S.sync.on){SY.st="off";chip()}});
