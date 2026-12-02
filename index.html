@@ -367,34 +367,36 @@ function exportReport(locs,tid){
   rows[0]=[cE(0),cT("الشروق للهندسة والتجارة والمقاولات - قسم المخازن",SH.TITLE)];
   rows[1]=[cE(0),cT("تقرير مطابقة الجرد",SH.SUB)];
   rows[2]=[cE(0),cT("الموقع: "+locs.join("، ")+"   |   المهمة: "+nt+"   |   التاريخ: "+day()+(cn?"   |   العدّاد: "+cn:""),SH.NOTE)];
-  const cnt=(st,cr)=>`COUNTIFS(${R("J")},"${st}"${cr||""})`,sm=(c,st)=>`SUMIFS(${R(c)},${R("J")},"${st}")`;
   const agg=(f)=>{const a=info.filter(f);const c=s=>a.filter(x=>x.st===s).length;const q=(k,s)=>a.filter(x=>x.st===s).reduce((t,x)=>t+x[k],0);
     const ok=c("مطابق"),sh=c("عجز"),ov=c("زيادة"),no=c("لم يُجرد"),un=c("غير مسجل بالدفتر");
     return{items:a.length,ok:ok,sh:sh,ov:ov,no:no,un:un,qs:rd(q("sh","عجز")),qo:rd(q("ov","زيادة")),pr:(ok+sh+ov+no)?(ok+sh+ov)/(ok+sh+ov+no):0,pm:(ok+sh+ov)?ok/(ok+sh+ov):0}};
   const T=agg(()=>true);
   rows[4]=[["عدد البنود",SH.L_BLU],["مطابق",SH.L_GRN],["عجز",SH.L_RED],["زيادة",SH.L_YEL],["لم يُجرد",SH.L_GRY],["غير مسجل بالدفتر",SH.L_PUR],["كمية العجز",SH.LBL],["كمية الزيادة",SH.LBL],["صافي الفرق (كمية)",SH.LBL],["نسبة الإنجاز",SH.LBL],["نسبة المطابقة",SH.LBL]].map(a=>cT(a[0],a[1]));
-  rows[5]=[cF(`COUNTA(${R("B")})`,T.items,SH.KPI),cF(cnt("مطابق"),T.ok,SH.KPI),cF(cnt("عجز"),T.sh,SH.KPI),cF(cnt("زيادة"),T.ov,SH.KPI),cF(cnt("لم يُجرد"),T.no,SH.KPI),cF(cnt("غير مسجل بالدفتر"),T.un,SH.KPI),
-    cF(sm("I","عجز"),T.qs,SH.KPI),cF(sm("H","زيادة"),T.qo,SH.KPI),cF("G6+H6",rd(T.qs+T.qo),SH.KPI),cF("IF(B6+C6+D6+E6=0,0,(B6+C6+D6)/(B6+C6+D6+E6))",T.pr,SH.KPIP),cF("IF(B6+C6+D6=0,0,B6/(B6+C6+D6))",T.pm,SH.KPIP)];
+  const HB=`(${R("F")}<>"")*(${R("G")}<>"")`,DF=`ROUND(${R("G")}-${R("F")},6)`;
+  rows[5]=[cF(`COUNTA(${R("B")})`,T.items,SH.KPI),cF(`SUMPRODUCT(${HB}*(${DF}=0))`,T.ok,SH.KPI),cF(`SUMPRODUCT(${HB}*(${DF}<0))`,T.sh,SH.KPI),cF(`SUMPRODUCT(${HB}*(${DF}>0))`,T.ov,SH.KPI),cF(`SUMPRODUCT((${R("F")}<>"")*(${R("G")}=""))`,T.no,SH.KPI),cF(`SUMPRODUCT(--(${R("F")}=""))`,T.un,SH.KPI),
+    cF(`SUM(${R("I")})`,T.qs,SH.KPI),cF(`SUM(${R("H")})`,T.qo,SH.KPI),cF("G6+H6",rd(T.qs+T.qo),SH.KPI),cF("IF(B6+C6+D6+E6=0,0,(B6+C6+D6)/(B6+C6+D6+E6))",T.pr,SH.KPIP),cF("IF(B6+C6+D6=0,0,B6/(B6+C6+D6))",T.pm,SH.KPIP)];
   rows[6]=[cT("قيمة العجز (ج.م)",SH.L_RED),cT("قيمة الزيادة (ج.م)",SH.L_YEL),cT("صافي قيمة الفرق (ج.م)",SH.LBL),cT("القيمة بتتحسب من عمود «سعر الوحدة» (K): اكتب السعر في أي بند وهتتحدّث الإجماليات لوحدها",SH.NOTE)];
   const vl=(st)=>info.filter(x=>false);
-  rows[7]=[cF(sm("L","عجز"),0,SH.KPIM),cF(sm("L","زيادة"),0,SH.KPIM),cF("A8+B8",0,SH.KPIM)];
-  rows[HR-1]=["الموقع","كود البند","اسم البند","التصنيف","الوحدة","الرصيد الدفتري","المجرود","زيادة","عجز","الحالة","سعر الوحدة","قيمة الفرق","العدّادون"].map(t=>cT(t,SH.H));
+  rows[7]=[cF(`SUMPRODUCT(${HB}*(${DF}<0)*${DF}*${R("K")})`,0,SH.KPIM),cF(`SUMPRODUCT(${HB}*(${DF}>0)*${DF}*${R("K")})`,0,SH.KPIM),cF("A8+B8",0,SH.KPIM)];
+  rows[HR-1]=["الموقع","كود البند","اسم البند","التصنيف","الوحدة","الرصيد الدفتري","المجرود","زيادة","عجز","الحالة","سعر الوحدة","قيمة الفرق","العدّادون","قيمة البند (ج.م)"].map(t=>cT(t,SH.H));
   info.forEach((o,i)=>{const r=D0+i,x=o.r;
     rows[D0-1+i]=[cT(o.loc,SH.TX),cT(x.code,SH.TX),cT(x.name,SH.TX),cT(o.cat,SH.TX),cT(x.unit,SH.NUM),o.F==null?cE(SH.NUM):cN(o.F,SH.NUM),o.G==null?cE(SH.NUM):cN(o.G,SH.NUM),
       cF(`IF(AND(F${r}<>"",G${r}<>"",ROUND(G${r}-F${r},6)>0),ROUND(G${r}-F${r},6),"")`,o.ov,SH.NUM),
       cF(`IF(AND(F${r}<>"",G${r}<>"",ROUND(G${r}-F${r},6)<0),ROUND(G${r}-F${r},6),"")`,o.sh,SH.NUM),
       cF(`IF(F${r}="","غير مسجل بالدفتر",IF(G${r}="","لم يُجرد",IF(ROUND(G${r}-F${r},6)=0,"مطابق",IF(G${r}<F${r},"عجز","زيادة"))))`,o.st,SH.CEN),
       cE(SH.PRICE),cF(`IF(OR(K${r}="",AND(H${r}="",I${r}="")),"",(N(H${r})+N(I${r}))*K${r})`,"",SH.MONEY),
-      cT((x.by?Object.entries(x.by).map(([k,v])=>k+": "+v).join(" · "):""),SH.NUM)]});
-  const rng=`A${D0}:M${n}`,rule=(t,d,p)=>`<cfRule type="expression" dxfId="${d}" priority="${p}"><formula>$J${D0}="${t}"</formula></cfRule>`;
-  const main={rows:rows,h:h,cols:[15,13,26,13,9,13,12,11,11,22,12,13,30],merges:["A1:A3","B1:M1","B2:M2","B3:M3","D7:K7"],filter:`A${HR}:M${n}`,titles:`$${HR}:$${HR}`,sel:1,img:1,
-    cf:`<conditionalFormatting sqref="${rng}">`+rule("عجز",0,1)+rule("زيادة",1,2)+rule("مطابق",2,3)+rule("لم يُجرد",3,4)+rule("غير مسجل بالدفتر",4,5)+"</conditionalFormatting>"};
+      cT((x.by?Object.entries(x.by).map(([k,v])=>k+": "+v).join(" · "):""),SH.NUM),cF(`IF(OR(K${r}="",G${r}=""),"",ROUND(G${r}*K${r},2))`,"",SH.MONEY)]});
+  const rng=`A${D0}:M${n}`,rule=(f,d,p)=>`<cfRule type="expression" dxfId="${d}" priority="${p}"><formula>${f}</formula></cfRule>`;
+  const main={rows:rows,h:h,cols:[15,13,26,13,9,13,12,11,11,22,12,13,30,14],merges:["A1:A3","B1:N1","B2:N2","B3:N3","D7:K7"],filter:`A${HR}:N${n}`,titles:`$${HR}:$${HR}`,sel:1,img:1,
+    cf:`<conditionalFormatting sqref="${rng}">`+rule(`AND($F${D0}&lt;&gt;"",$G${D0}&lt;&gt;"",ROUND($G${D0}-$F${D0},6)&lt;0)`,0,1)+rule(`AND($F${D0}&lt;&gt;"",$G${D0}&lt;&gt;"",ROUND($G${D0}-$F${D0},6)&gt;0)`,1,2)+rule(`AND($F${D0}&lt;&gt;"",$G${D0}&lt;&gt;"",ROUND($G${D0}-$F${D0},6)=0)`,2,3)+rule(`AND($F${D0}&lt;&gt;"",$G${D0}="")`,3,4)+rule(`$F${D0}=""`,4,5)+"</conditionalFormatting>"};
   const P="'"+MS+"'!",PR=c=>`${P}$${c}$${D0}:$${c}$${n}`;
   const g=[],gh={};const hdr=["الموقع","التصنيف","البنود","مطابق","عجز","زيادة","لم يُجرد","غير مسجل","كمية العجز","كمية الزيادة","صافي الفرق","نسبة الإنجاز","نسبة المطابقة"];
   const gRow=(r,loc,cat,f)=>{const a=agg(f);const cr=(cat===null?"":`,${PR("D")},${cat===""?'""':"$B"+r}`),lc=`${PR("A")},$A${r}`;
-    const C=(st)=>`COUNTIFS(${lc}${cr},${PR("J")},"${st}")`,Sx=(c,st)=>`SUMIFS(${PR(c)},${PR("J")},"${st}",${lc}${cr})`;
-    return[cT(loc,SH.TX),cT(cat===null?"كل التصنيفات":(cat||"بدون تصنيف"),SH.TX),cF(`COUNTIFS(${lc}${cr})`,a.items,SH.NUM),cF(C("مطابق"),a.ok,SH.NUM),cF(C("عجز"),a.sh,SH.NUM),cF(C("زيادة"),a.ov,SH.NUM),cF(C("لم يُجرد"),a.no,SH.NUM),cF(C("غير مسجل بالدفتر"),a.un,SH.NUM),
-      cF(Sx("I","عجز"),a.qs,SH.NUM),cF(Sx("H","زيادة"),a.qo,SH.NUM),cF(`I${r}+J${r}`,rd(a.qs+a.qo),SH.NUM),cF(`IF(D${r}+E${r}+F${r}+G${r}=0,0,(D${r}+E${r}+F${r})/(D${r}+E${r}+F${r}+G${r}))`,a.pr,SH.PCT),cF(`IF(D${r}+E${r}+F${r}=0,0,D${r}/(D${r}+E${r}+F${r}))`,a.pm,SH.PCT)]};
+    const BS=`(${PR("A")}=$A${r})`+(cat===null?"":`*(${PR("D")}=${cat===""?'""':"$B"+r})`);
+    const GB=`(${PR("F")}<>"")*(${PR("G")}<>"")`,GD=`ROUND(${PR("G")}-${PR("F")},6)`;
+    const NN=(c)=>`SUMPRODUCT(${BS}*${c})`,Sx=(c)=>`SUMIFS(${PR(c)},${lc}${cr})`;
+    return[cT(loc,SH.TX),cT(cat===null?"كل التصنيفات":(cat||"بدون تصنيف"),SH.TX),cF(`COUNTIFS(${lc}${cr})`,a.items,SH.NUM),cF(NN(`${GB}*(${GD}=0)`),a.ok,SH.NUM),cF(NN(`${GB}*(${GD}<0)`),a.sh,SH.NUM),cF(NN(`${GB}*(${GD}>0)`),a.ov,SH.NUM),cF(NN(`(${PR("F")}<>"")*(${PR("G")}="")`),a.no,SH.NUM),cF(NN(`(${PR("F")}="")`),a.un,SH.NUM),
+      cF(Sx("I"),a.qs,SH.NUM),cF(Sx("H"),a.qo,SH.NUM),cF(`I${r}+J${r}`,rd(a.qs+a.qo),SH.NUM),cF(`IF(D${r}+E${r}+F${r}+G${r}=0,0,(D${r}+E${r}+F${r})/(D${r}+E${r}+F${r}+G${r}))`,a.pr,SH.PCT),cF(`IF(D${r}+E${r}+F${r}=0,0,D${r}/(D${r}+E${r}+F${r}))`,a.pm,SH.PCT)]};
   let rr=0;const gmg=[];
   g[rr]=[cT("ملخص حسب الموقع والتصنيف",SH.TITLE)];gmg.push("A1:M1");gh[1]=30;rr++;
   g[rr]=[cT("كل الأرقام هنا معادلات مربوطة بشيت «المطابقة»: أي تعديل في السعر أو الرصيد بيتحدّث لوحده.",SH.NOTE)];gmg.push("A2:M2");rr+=2;
