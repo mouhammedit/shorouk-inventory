@@ -27,9 +27,9 @@ nav button{padding:7px 1px;font-size:11px;line-height:1.2;white-space:nowrap}
 .man td{padding:11px 8px;font-size:13px}
 .man th{padding:10px 8px;font-size:12px}
 .man tr:nth-child(even) td{background:var(--stat)}
-.man .qin{width:86px;padding:8px 6px;font-size:14px}
+.man .qin{width:86px;padding:8px 6px;font-size:14px}.man .pin{width:86px;padding:8px 6px;font-size:14px}
 #mq{padding:11px 12px}
-@media(max-width:600px){.man td{padding:10px 5px;font-size:12.5px}.man .qin{width:68px;padding:8px 4px}.man th{font-size:11px}}
+@media(max-width:600px){.man td{padding:10px 5px;font-size:12.5px}.man .qin{width:68px;padding:8px 4px}.man .pin{width:68px;padding:8px 4px}.man th{font-size:11px}}
 nav button.on{color:var(--link);font-weight:700}
 .card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin-bottom:12px}
 .card h2{margin:0 0 8px;font-size:16px}
@@ -45,17 +45,57 @@ button.b.sm{padding:6px 10px;font-size:13px}
 @media(max-width:520px){.tag{font-size:10.5px;padding:2px 6px}}
 .t-ok{background:var(--ok)}.t-short{background:var(--bad)}.t-over{background:var(--warn)}.t-none{background:#8a96a3}.t-unk{background:#7b3fa0}
 table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:6px 5px;border-bottom:1px solid var(--bd);text-align:right}th{background:var(--th);position:sticky;top:0}
-.scroll{overflow-x:auto;max-height:60vh}
+.scroll{overflow-x:auto;max-height:60vh;max-width:100%}
+.hrow{display:flex;align-items:center;justify-content:flex-start;gap:10px;flex-wrap:wrap}
+.hrow h2{margin:0}
+.eye{display:inline-flex;align-items:center;gap:9px;min-height:44px;padding:0 2px;border:0;background:transparent;font-family:inherit;cursor:pointer}
+.eyet{width:46px;height:27px;border-radius:999px;background:#c8d3df;position:relative;transition:background .18s;flex:0 0 auto}
+.eyek{position:absolute;top:3px;right:3px;width:21px;height:21px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.28);transition:right .18s}
+.eyel{font-size:11.5px;font-weight:700;color:var(--mut);white-space:nowrap}
+.eye.on .eyet{background:var(--pri2)}
+.eye.on .eyek{right:22px}
+.eye.on .eyel{color:var(--pri2)}
+details{margin-top:6px}
+summary{cursor:pointer;color:var(--link);font-size:10.5pt;padding:5px 0;list-style:none;user-select:none}
+summary::-webkit-details-marker{display:none}
+summary:before{content:"▸ ";font-size:11px}
+details[open] summary:before{content:"▾ "}
+#printarea{display:none}
+@media print{
+  body{background:#fff!important}
+  body>*:not(#printarea){display:none!important}
+  #printarea{display:block!important;color:#000;background:#fff;font-size:10pt;padding:0}
+  #printarea .ph{text-align:center;margin:0 0 8px}
+  #printarea .ph1{font-size:11pt;font-weight:700}
+  #printarea .ph2{font-size:15pt;font-weight:800;margin:4px 0}
+  #printarea .ph3{font-size:9.5pt;margin-top:3px}
+  #printarea table{width:100%;border-collapse:collapse;table-layout:fixed}
+  #printarea td{border:1px solid #444;padding:2px 4px;text-align:right;font-size:9pt;vertical-align:middle;height:9.6mm}
+  #printarea tr{page-break-inside:avoid}
+  #printarea tr.hr td{background:#e8e8e8;font-weight:700}
+  #printarea .pg{page-break-after:always;break-after:page}
+  #printarea .pg:last-child{page-break-after:auto;break-after:auto}
+  #printarea .pf{margin-top:3mm;font-size:8.5pt;color:#444}
+  #printarea .sig{margin-top:8mm;display:flex;justify-content:space-between;gap:10mm;font-size:9.5pt}
+  #printarea tr.exh td{background:#f0f0f0;font-weight:700;font-size:9pt}
+  #printarea td:nth-child(1){width:26px;text-align:center}
+  #printarea td:last-child{width:86px}
+  #printarea td:nth-last-child(2){width:64px}
+  @page{size:A4;margin:8mm}
+}
+.rt table{max-width:100%}
+.rt th,.rt td{padding:6px 5px}
+.rt td:nth-child(2){max-width:104px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media(max-width:520px){.rt table{font-size:11.5px}
-.qin{width:72px;max-width:100%;padding:5px 4px;border:1px solid var(--bd);border-radius:6px;text-align:center;font:inherit;font-size:12px;background:var(--inp);color:var(--tx)}
+.qin{width:72px;max-width:100%;padding:5px 4px;border:1px solid var(--bd);border-radius:6px;text-align:center;font:inherit;font-size:12px;background:var(--inp);color:var(--tx)}.pin{width:72px;max-width:100%;padding:5px 4px;border:1px solid var(--bd);border-radius:6px;text-align:center;font:inherit;font-size:12px;background:var(--inp);color:var(--tx)}
 .qin:focus{outline:2px solid var(--pri2);outline-offset:-1px}
 .qin::placeholder{color:var(--mut)}
-@media(max-width:600px){.rt th:nth-child(9),.rt td:nth-child(9){display:none}.rt .qin{width:56px;font-size:11.5px}.rt th,.rt td{padding:5px 1px}}.rt th,.rt td{padding:5px 2px}.rt th{font-size:11px}}
+@media(max-width:600px){.rt th:nth-child(9),.rt td:nth-child(9){display:none}.rt .qin{width:56px;font-size:11.5px}.rt .pin{width:56px;font-size:11.5px}.rt th,.rt td{padding:5px 1px}}.rt th,.rt td{padding:5px 2px}.rt th{font-size:11px}}
 .res{border-radius:12px;padding:12px;margin-top:10px;border:2px solid var(--bd)}
 .res.ok{border-color:var(--ok);background:var(--okbg)}.res.short{border-color:var(--bad);background:var(--badbg)}.res.over{border-color:var(--warn);background:var(--warnbg)}.res.unk{border-color:#7b3fa0;background:var(--unkbg)}.warnbox{background:var(--wbox);color:var(--wtx);border:2px solid #e0a800;margin-bottom:8px}.okbox{background:var(--okbox)}
 .big{font-size:26px;font-weight:700}
 .mut{color:var(--mut);font-size:13px}
-.toast{position:fixed;top:120px;left:50%;transform:translateX(-50%);background:#222;border:1px solid #555;color:#fff;padding:9px 16px;border-radius:20px;z-index:20;font-size:14px;max-width:90%}
+.toast{position:fixed;top:calc(var(--h,58px) + 62px);left:50%;transform:translateX(-50%);background:#222;border:1px solid #555;color:#fff;padding:9px 16px;border-radius:20px;z-index:20;font-size:14px;max-width:90%;pointer-events:none}
 #reader{width:100%;max-width:420px;margin:8px auto;position:relative}
 #qr-shaded-region>div{display:none!important}
 #scanframe{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:var(--bw,90%);height:var(--bh,55%);border:3px solid rgba(34,197,94,.95);border-radius:12px;pointer-events:none;z-index:5;box-shadow:0 0 0 2px rgba(0,0,0,.35)}
@@ -83,7 +123,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:6px 5px;b
  .res{max-width:780px;margin:12px auto 0}
  .row>button{max-width:360px}
  #reader{max-width:520px}
- .toast{top:96px;font-size:15px}
+ .toast{top:calc(var(--h,58px) + 64px);font-size:15px}
 }
 @media(min-width:1500px){
  main{max-width:1320px}
@@ -125,22 +165,23 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
 "use strict";
 const $=(s,r=document)=>r.querySelector(s);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const KEY="shorouk_inventory_v1";
+const KEY="shorouk_inventory_v1";const APP_VER="v33";
 let S={items:[],counts:[],tasks:[],bin:[],settings:{auto:false},activeTask:null,sync:{on:false,code:"",joined:false,uid:"",cursor:0,outbox:{}}};
-function load(){try{const j=localStorage.getItem(KEY);if(j)S=Object.assign(S,JSON.parse(j))}catch(e){}S.sync=Object.assign({on:false,code:"",joined:false,uid:"",cursor:0,cT:0,cI:0,out:{},outbox:{},needTasks:true,needItems:true},S.sync||{});S.sync.out=S.sync.out||{};if(S.sync.outbox&&Object.keys(S.sync.outbox).length){Object.keys(S.sync.outbox).forEach(k=>{S.sync.out["counts/"+k]=S.sync.outbox[k]});S.sync.outbox={}}S.settings=S.settings||{auto:false};S.bin=(S.bin||[]).filter(e=>e&&e.t&&e.t.id)}
-let CC=null,RV=0,RC=new Map(),IDX=null,svT=null;
-function persist(){svT=null;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast("تعذر الحفظ: المساحة ممتلئة")}}
+function load(){try{const j=localStorage.getItem(KEY);if(j){const o=JSON.parse(j);if(o&&typeof o==="object"&&!Array.isArray(o)){["items","counts","tasks","bin"].forEach(k=>{if(!Array.isArray(o[k]))o[k]=[]});o.items=o.items.filter(x=>x&&typeof x==="object");if(!Array.isArray(o.reveals))o.reveals=[];o.counts=o.counts.filter(x=>x&&typeof x==="object"&&x.id);o.tasks=o.tasks.filter(x=>x&&typeof x==="object"&&x.id);if(!o.settings||typeof o.settings!=="object"||Array.isArray(o.settings))o.settings={auto:false};if(!o.sync||typeof o.sync!=="object"||Array.isArray(o.sync))o.sync={};S=Object.assign(S,o)}}}catch(e){}S.sync=Object.assign({on:false,code:"",joined:false,uid:"",cursor:0,cT:0,cI:0,out:{},outbox:{},needTasks:true,needItems:true},S.sync||{});S.sync.out=S.sync.out||{};if(S.sync.outbox&&Object.keys(S.sync.outbox).length){Object.keys(S.sync.outbox).forEach(k=>{S.sync.out["counts/"+k]=S.sync.outbox[k]});S.sync.outbox={}}S.settings=S.settings||{auto:false};S.bin=(S.bin||[]).filter(e=>e&&e.t&&e.t.id)}
+let CC=null,RV=0,RC=new Map(),IDX=null,svT=null,SAVEFAIL=false;
+function persist(){svT=null;try{localStorage.setItem(KEY,JSON.stringify(S));SAVEFAIL=false;return true}catch(e){SAVEFAIL=true;toast("⚠ مش قادر أحفظ على الجهاز (المساحة ممتلئة). اللي اتسجل في الذاكرة بس ومش هيتحفظ لو قفلت الصفحة — نزّل نسخة احتياطية وافرّغ مساحة.");return false}}
 function save(){CC=null;RV++;RC.clear();if(!svT)svT=setTimeout(persist,300)}
 function flushSave(){if(svT){clearTimeout(svT);persist()}}
+function saveNow(){CC=null;RV++;RC.clear();if(svT){clearTimeout(svT);svT=null}return persist()}
 function invItems(){IDX=null;RV++;RC.clear()}
 addEventListener("pagehide",flushSave);document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")flushSave()});
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const norm=v=>String(v==null?"":v).trim().replace(/[\u0660-\u0669]/g,d=>d.charCodeAt(0)-0x660).replace(/[\u06f0-\u06f9]/g,d=>d.charCodeAt(0)-0x6f0).toUpperCase();
-const qn=v=>{if(typeof v==="number")return v;let t=String(v==null?"":v).trim().replace(/[\u0660-\u0669]/g,d=>d.charCodeAt(0)-0x660).replace(/[\u06f0-\u06f9]/g,d=>d.charCodeAt(0)-0x6f0).replace(/[\u066b\u060c]/g,".").replace(/[\u066c\s]/g,"").replace(/\u2212|\u2013/g,"-");
+const qn=v=>{if(typeof v==="number")return v;let t=String(v==null?"":v).trim().replace(/[\u0660-\u0669]/g,d=>d.charCodeAt(0)-0x660).replace(/[\u06f0-\u06f9]/g,d=>d.charCodeAt(0)-0x6f0).replace(/[\u066b\u060c]/g,".").replace(/[\u066c\s,]/g,"").replace(/\u2212|\u2013/g,"-");
  if(/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(t))t=t.replace(/,/g,"");else t=t.replace(",",".");return /^-?\d*\.?\d+$|^-?\d+\.$/.test(t)?parseFloat(t):NaN};
-const num=v=>{if(typeof v==="number")return v;const n=parseFloat(norm(v).replace(/,/g,""));return isNaN(n)?0:n};
+const num=v=>{if(typeof v==="number")return v;const n=parseFloat(qn(v));return isNaN(n)?0:n};
 const fmt=n=>(Math.round(n*1000)/1000).toLocaleString("en-US");
-function toast(m){const t=document.createElement("div");t.className="toast";t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2200)}
+function toast(m){const t=document.createElement("div");t.className="toast";const s=String(m==null?"":m);t.textContent=(SAVEFAIL&&s.indexOf("⚠")<0)?"⚠ مش متحفظ على الجهاز: "+s:s;document.body.appendChild(t);setTimeout(()=>t.remove(),SAVEFAIL?4500:2200)}
 let actx;function beep(ok=true){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();const o=actx.createOscillator(),g=actx.createGain();o.connect(g);g.connect(actx.destination);o.frequency.value=ok?880:220;g.gain.value=.1;o.start();o.stop(actx.currentTime+.12)}catch(e){}if(navigator.vibrate)navigator.vibrate(ok?40:[80,40,80])}
 
 /* ---------- data helpers ---------- */
@@ -153,13 +194,18 @@ function findItems(code,loc){const c=norm(code);if(!IDX||IDX.arr!==S.items||IDX.
   return [...s].sort((x,y)=>x-y).map(i=>S.items[i]).filter(i=>!loc||i.loc===loc)}
 function isMan(x){return !!(x&&(x.man||/^m/.test(String(x.id||""))))}
 function manKey(loc,code,by,tid){let h=7;const s=loc+"|"+norm(code)+"|"+by+"|"+tid;for(let i=0;i<s.length;i++){h=((h<<5)+h+s.charCodeAt(i))|0}return"m"+(h>>>0).toString(36)}
-function ccBuild(){CC=new Map();const agg=new Map();
-  S.counts.forEach(x=>{const k=x.loc+"|"+norm(x.code);let m=agg.get(k);if(!m){m=new Map();agg.set(k,m)}
+function replacedIds(){const s=new Set();S.tasks.forEach(t=>{if(t&&t.mode==="recount"&&t.replaces)s.add(t.replaces)});return s}
+function ccBuild(){CC=new Map();const agg=new Map();const REP=replacedIds();
+  S.counts.forEach(x=>{if(x.taskId&&REP.has(x.taskId))return;const k=x.loc+"|"+norm(x.code);let m=agg.get(k);if(!m){m=new Map();agg.set(k,m)}
     const bk=(x.by||"-")+"\u0001"+(x.taskId||"");let p=m.get(bk);if(!p){p={s:0,set:null,ts:0};m.set(bk,p)}
     if(isMan(x)){if((x.ts||0)>=(p.ts||0)){p.set=x.qty;p.ts=x.ts||0}}else p.s+=x.qty});
   agg.forEach((m,k)=>{const o={tot:0,t:new Map()};m.forEach((p,bk)=>{const v=p.set!==null?p.set:p.s;const tid=bk.slice(bk.indexOf("\u0001")+1);o.tot+=v;o.t.set(tid,(o.t.get(tid)||0)+v)});CC.set(k,o)})}
 function countedFor(loc,code,taskId){if(!CC)ccBuild();const o=CC.get(loc+"|"+norm(code));if(!o)return 0;return taskId?(o.t.get(taskId)||0):o.tot}
 function hasCountFor(loc,code){if(!CC)ccBuild();return CC.has(loc+"|"+norm(code))}
+function ownFor(loc,code,taskId){const by=me()||"-";let tot=0;const man=new Map();
+  S.counts.forEach(x=>{if(x.loc!==loc||norm(x.code)!==norm(code))return;if(taskId&&x.taskId!==taskId)return;if((x.by||"-")!==by)return;
+    if(isMan(x)){const c=man.get(x.id);if(!c||(x.ts||0)>=(c.ts||0))man.set(x.id,{q:x.qty,ts:x.ts||0})}else tot+=x.qty});
+  man.forEach(v=>{tot+=v.q});return tot}
 function statusOf(book,counted,hasBook,hasCount){if(!hasBook)return"unk";if(!hasCount)return"none";const d=counted-book;return Math.abs(d)<1e-9?"ok":d<0?"short":"over"}
 const STAT={ok:["مطابق","t-ok"],short:["عجز","t-short"],over:["زيادة","t-over"],none:["لم يُجرد","t-none"],unk:["غير مسجل","t-unk"]};
 const tag=s=>`<span class="tag ${STAT[s][1]}">${STAT[s][0]}</span>`;
@@ -175,7 +221,23 @@ function setCount(loc,code,name,qty){
   let c=S.counts.find(x=>x.id===id);
   if(c){c.qty=qty;c.ts=Date.now();c.by=by;c.man=1;c.taskId=t.id;if(name&&!c.name)c.name=name}
   else{c={id:id,taskId:t.id,loc:loc,code:code,name:name||"",qty:qty,ts:Date.now(),by:by,man:1};S.counts.push(c)}
-  save();syncPush(c);CC=null;RC.clear();return true}
+  saveNow();syncPush(c);CC=null;RC.clear();return true}
+function isManItem(loc,code){const it=S.items.find(x=>x.loc===loc&&norm(x.code)===norm(code));return !!(it&&it.man)}
+function delItem(loc,code){
+  const it=S.items.find(x=>x.loc===loc&&norm(x.code)===norm(code));
+  if(!it){toast("البند مش موجود");return false}
+  if(!it.man){toast("ده بند جاي من الإكسل — مينفعش يتمسح من هنا");return false}
+  if(!confirm("تمسح البند «"+(it.name||it.code)+"» نهائي؟ هيتشال هو وكل أرقام الجرد اللي عليه."))return false;
+  const before=S.items.slice();
+  S.items=S.items.filter(x=>!(x.loc===loc&&norm(x.code)===norm(code)));
+  const gone=S.counts.filter(c=>c.loc===loc&&norm(c.code)===norm(code));
+  S.counts=S.counts.filter(c=>!(c.loc===loc&&norm(c.code)===norm(code)));
+  gone.forEach(c=>{try{syncVoid(c)}catch(_e){}});
+  try{syncItemsDiff(before,S.items)}catch(_e){}
+  const arr=Array.isArray(S.reveals)?S.reveals:[];
+  arr.push({by:me()||"",ts:Date.now(),loc:loc,taskId:"",task:"",kind:"del",text:"مسح بند مضاف بالإيد: "+it.code+" "+(it.name||"")});
+  S.reveals=arr.slice(-1000);
+  saveNow();CC=null;RC.clear();toast("اتمسح البند "+(it.code||""));return true}
 function clearCount(loc,code){
   const by=me();if(!by)return false;
   const t=taskFor(loc);const id=manKey(loc,code,by,t?t.id:"");
@@ -186,25 +248,37 @@ function clearCount(loc,code){
 function report(loc,taskId){const mk=loc+"|"+(taskId||"");if(RC.has(mk))return RC.get(mk);const res=report0(loc,taskId);RC.set(mk,res);return res}
 function report0(loc,taskId){
   const rows=new Map();
-  S.items.filter(i=>i.loc===loc).forEach(i=>rows.set(norm(i.code),{by:null,code:i.code,name:i.name,cat:i.cat||"",unit:i.unit,book:i.book,hasBook:true,counted:0,hasCount:false}));
-  const agg=new Map();
-  S.counts.filter(c=>c.loc===loc&&(!taskId||c.taskId===taskId)).forEach(c=>{const k=norm(c.code);let m=agg.get(k);
+  S.items.filter(i=>i.loc===loc).forEach(i=>rows.set(norm(i.code),{by:null,code:i.code,name:i.name,cat:i.cat||"",unit:i.unit,book:i.book,hasBook:true,counted:0,hasCount:false,price:(i.price>0?+i.price:null)}));
+  const agg=new Map();const REP=taskId?null:replacedIds();
+  S.counts.filter(c=>c.loc===loc&&(!taskId||c.taskId===taskId)&&!(REP&&c.taskId&&REP.has(c.taskId))).forEach(c=>{const k=norm(c.code);let m=agg.get(k);
     if(!m){m=new Map();agg.set(k,m)}
     const b=c.by||"-";let p=m.get(b);if(!p){p={s:0,set:null,ts:0};m.set(b,p)}
     if(isMan(c)){if((c.ts||0)>=(p.ts||0)){p.set=c.qty;p.ts=c.ts||0}}else p.s+=c.qty;
     if(!m.raw){m.raw=c.code;m.rawName=c.name||""}});
-  agg.forEach((m,k)=>{let r=rows.get(k);if(!r){r={code:m.raw||"",name:m.rawName||"",cat:"",unit:"",book:0,hasBook:false,counted:0,hasCount:false};rows.set(k,r)}
+  agg.forEach((m,k)=>{let r=rows.get(k);if(!r){r={code:m.raw||"",name:m.rawName||"",cat:"",unit:"",book:0,hasBook:false,counted:0,hasCount:false,price:null};rows.set(k,r)}
     m.forEach((p,b)=>{const v=p.set!==null?p.set:p.s;r.counted+=v;r.hasCount=true;r.by=r.by||{};r.by[b]=(r.by[b]||0)+v})});
   return [...rows.values()].map(r=>{r.diff=r.counted-r.book;r.multi=r.by&&Object.keys(r.by).length>1;r.status=statusOf(r.book,r.counted,r.hasBook,r.hasCount);return r});
 }
 function summary(rs){const s={items:rs.length,ok:0,short:0,over:0,none:0,unk:0};rs.forEach(r=>s[r.status]++);return s}
+function pricedValue(rs){let vb=0,va=0,vs=0,vo=0,miss=0;const r2=v=>Math.round(v*100)/100;
+  rs.forEach(r=>{const p=(r.price>0?+r.price:0);
+    if(!p){if(r.hasBook||r.hasCount)miss++;return}
+    if(r.hasBook)vb+=Math.round(r.book*p*100)/100;if(r.hasCount)va+=Math.round(r.counted*p*100)/100;
+    if(r.hasBook&&r.hasCount){const d=Math.round((r.counted-r.book)*1e6)/1e6;if(d<0)vs+=Math.round(d*p*100)/100;else if(d>0)vo+=Math.round(d*p*100)/100}});
+  return{vb:r2(vb),va:r2(va),vs:r2(vs),vo:r2(vo),vn:r2(r2(vs)+r2(vo)),miss:miss}}
+function setPrice(loc,code,val){const it=S.items.find(i=>i.loc===loc&&norm(i.code)===norm(code));if(!it)return false;
+  const raw=String(val==null?"":val).trim();let p=null;
+  if(raw){p=qn(raw);if(!isFinite(p)||p<0)return false;if(p===0)p=null}
+  if((it.price>0?+it.price:0)===(p||0))return true;
+  if(p===null)delete it.price;else it.price=p;
+  invItems();saveNow();syncItem(it);return true}
 
 /* ---------- navigation ---------- */
 let tab="home";
 const TABS=[["home","🏠","الرئيسية"],["scan","📷","الجرد"],["manual","✍️","الجرد الفعلي"],["tasks","📋","المهام"],["reports","📊","التقارير"],["data","📁","البيانات"]];
-function nav(){$("#nav").innerHTML=TABS.map(t=>`<button data-t="${t[0]}" class="${tab===t[0]?"on":""}"><b>${t[1]}</b>${t[2]}</button>`).join("");$("#nav").querySelectorAll("button").forEach(b=>b.onclick=()=>go(b.dataset.t))}
+function nav(){$("#nav").innerHTML=TABS.map(t=>`<button data-t="${t[0]}" class="${(tab===t[0]||(tab==="audit"&&t[0]==="reports"))?"on":""}"><b>${t[1]}</b>${t[2]}</button>`).join("");$("#nav").querySelectorAll("button").forEach(b=>b.onclick=()=>go(b.dataset.t))}
 function go(t){stopCam();tab=t;render()}
-function render(){nav();({home:vHome,scan:vScan,manual:vManual,tasks:vTasks,reports:vReports,data:vData})[tab]();window.scrollTo(0,0)}
+function render(){nav();({home:vHome,scan:vScan,manual:vManual,tasks:vTasks,reports:vReports,data:vData,audit:vAudit})[tab]();window.scrollTo(0,0)}
 
 /* ---------- home ---------- */
 function vHome(){
@@ -229,9 +303,9 @@ function stopCam(){if(cam){try{cam.stop().catch(()=>{})}catch(e){}cam=null}}
 function vScan(){
   const t=S.tasks.find(x=>x.id===S.activeTask);
   if(!t){$("#app").innerHTML=`<div class="card"><h2>الجرد</h2><p class="mut">اختر مهمة جرد أولاً.</p><button class="b" id="mk">اذهب للمهام</button></div>`;$("#mk").onclick=()=>go("tasks");return}
-  const sc=report(t.loc,t.id),sm=summary(sc);
+  const sc=report(t.loc,t.id),sm=summary(sc);const SB=showBook();
   $("#app").innerHTML=`
-  <div class="card"><div class="rowitem" style="border:0"><div><b>${esc(t.name)}</b><div class="mut">الموقع: ${esc(t.loc)}</div></div>${statusTag(t.status)}</div>
+  <div class="card"><div class="rowitem" style="border:0"><span style="display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end"><div><b>${esc(t.name)}</b><div class="mut">الموقع: ${esc(t.loc)}</div></div><button class="eye${SB?" on":""}" id="eyeb" type="button" aria-pressed="${SB?"true":"false"}"><span class="eyet"><span class="eyek"></span></span><span class="eyel">${SB?"الرصيد ظاهر":"الرصيد مخفي"}</span></button></span>${statusTag(t.status)}</div>
    <div class="row" style="margin:8px 0 2px"><button class="b sec sm" id="gtbl">✍️ الجرد الفعلي من الجدول</button></div>
    <label>امسح أو اكتب كود البند (جهاز الباركود يعمل مباشرة في الخانة)</label>
    <div class="row"><input id="code" inputmode="text" autocomplete="off" placeholder="كود أو اسم البند (أو باركود / QR)"><button class="b fit" id="ok">بحث</button></div>
@@ -245,7 +319,7 @@ function vScan(){
   </div>
   <div id="result"></div>
   <div id="others"></div>
-  <div class="card"><div class="grid"><div class="stat"><b>${sm.ok}</b><span>مطابق</span></div><div class="stat"><b>${sm.short+sm.over+sm.unk}</b><span>فروق</span></div><div class="stat"><b>${sm.none}</b><span>لم يُجرد</span></div><div class="stat"><b>${sc.length}</b><span>بنود الموقع</span></div></div></div>
+  <div class="card"><div class="grid">${SB?`<div class="stat"><b>${sm.ok}</b><span>مطابق</span></div><div class="stat"><b>${sm.short+sm.over+sm.unk}</b><span>فروق</span></div>`:`<div class="stat"><b>${sm.ok+sm.short+sm.over+sm.unk}</b><span>اتجرد</span></div>`}<div class="stat"><b>${sm.none}</b><span>لم يُجرد</span></div><div class="stat"${SB?"":' style="grid-column:1/-1"'}><b>${sc.length}</b><span>بنود الموقع</span></div></div></div>
   <div class="card"><h2>آخر عمليات المسح</h2><div id="last"></div></div>`;
   const inp=$("#code");inp.focus();
   inp.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();lookup(inp.value)}};
@@ -255,6 +329,7 @@ function vScan(){
     el.innerHTML=l.map(i=>`<div class="rowitem"><div><b>${esc(i.code)}</b> <span class="mut">${esc(i.name)}${i.cat?" - "+esc(i.cat):""}</span></div><button class="b sm sec" data-p="${esc(i.code)}">اختيار</button></div>`).join("");
     el.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{inp.value="";el.innerHTML="";lookup(b.dataset.p)})};
   $("#auto").onchange=e=>{S.settings.auto=e.target.checked;save()};
+  if($("#eyeb"))$("#eyeb").onclick=()=>{S.settings=S.settings||{};const v=!showBook();S.settings.showBook=v;if(v)logReveal();saveNow();vScan()};
   $("#cam").onclick=startCam;
   $("#img").onchange=scanImg;$("#img2").onchange=scanImg;
   if($("#gtbl"))$("#gtbl").onclick=()=>{mLoc=t.loc;mTask=t.id;mQ="";mCat="";mLimit=150;window.__mq=1;go("manual")};
@@ -264,7 +339,8 @@ function vScan(){
 function lastList(){
   const t=S.tasks.find(x=>x.id===S.activeTask);const el=$("#last");if(!el)return;
   const l=S.counts.filter(c=>c.taskId===t.id&&!c.rem).slice(-8).reverse();
-  el.innerHTML=l.length?l.map(c=>`<div class="rowitem"><div><b>${esc(c.code)}</b> <span class="mut">${esc(c.name||"")}</span></div><div class="row fit"><b>${fmt(c.qty)}</b><button class="b sm sec" data-e="${c.id}">تعديل</button><button class="b sm red" data-d="${c.id}">حذف</button></div></div>`).join(""):`<div class="mut">لا يوجد</div>`;
+  el.innerHTML=l.length?l.map(c=>`<div class="rowitem"><div><b>${esc(c.code)}</b> <span class="mut">${esc(c.name||"")}</span></div><div class="row fit"><b>${fmt(c.qty)}</b><button class="b sm sec" data-e="${c.id}">تعديل</button><button class="b sm red" data-d="${c.id}">حذف</button>${isManItem(t.loc,c.code)?`<button class="b sm sec" data-x="${esc(c.code)}" title="مسح البند المضاف">🗑</button>`:""}</div></div>`).join(""):`<div class="mut">لا يوجد</div>`;
+  el.querySelectorAll("[data-x]").forEach(b=>b.onclick=()=>{if(delItem(t.loc,b.dataset.x))vScan()});
   el.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{const c=S.counts.find(x=>x.id===b.dataset.d);S.counts=S.counts.filter(x=>x.id!==b.dataset.d);if(c)syncVoid(c);save();vScan()});
   el.querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>{const c=S.counts.find(x=>x.id===b.dataset.e);const v=prompt("الكمية الجديدة",c.qty);if(v!==null&&v.trim()!==""&&!isNaN(qn(v))){c.qty=qn(v);syncPush(c);save();vScan()}});
 }
@@ -287,38 +363,42 @@ function candidates(raw){
 function resolveCode(raw,loc){for(const c of candidates(raw)){const m=findItems(c,loc);if(m.length)return{items:m,code:null}}return{items:[],code:null}}
 function showRes(t,code,it){
   const c=it?it.code:code;const counted=countedFor(t.loc,c);const book=it?it.book:0;
+  const SB=showBook();
   const st=statusOf(book,counted,!!it,hasCountFor(t.loc,c));
-  const cls=!it?"unk":st==="ok"?"ok":st==="short"?"short":st==="over"?"over":"";
+  const cls=!it?"unk":SB?(st==="ok"?"ok":st==="short"?"short":st==="over"?"over":""):"";
   beep(!!it);
   const oth=othersFor(t.loc,c);
   $("#result").innerHTML=`${oth.length?`<div class="res warnbox"><b>⚠ اتجرد قبل كده بواسطة: ${oth.map(o=>esc(o.by)+" ("+fmt(o.qty)+(o.ts?" - "+new Date(o.ts).toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"}):"")+")").join("، ")}</b><div class="mut">اتأكد قبل ما تجرده تاني.</div></div>`:""}<div class="res ${cls}">
    <div class="mut">${it?"":"⚠ هذا الكود غير موجود في الرصيد الدفتري للموقع "+esc(t.loc)}</div>
    <div class="big">${esc(c)}</div><div>${esc(it?it.name:"")} ${it&&it.unit?`<span class="mut">(${esc(it.unit)})</span>`:""}</div>${it&&it.cat?`<div class="mut">التصنيف: ${esc(it.cat)}</div>`:""}
-   <div class="grid" style="margin-top:8px"><div class="stat"><b>${it?fmt(book):"-"}</b><span>الرصيد الدفتري</span></div><div class="stat"><b id="cnt">${fmt(counted)}</b><span>المجرود حتى الآن</span></div></div>
-   <div class="row" style="margin-top:8px"><label style="margin:0;flex:1"><input type="radio" name="md" value="add" style="width:auto" checked> إضافة للمجرود</label>${S.sync&&S.sync.on?"":`<label style="margin:0;flex:1"><input type="radio" name="md" value="set" style="width:auto"> تحديد الكمية الفعلية (إجمالي)</label>`}</div>
+   <div class="grid" style="margin-top:8px${SB?"":";grid-template-columns:1fr"}">${SB?`<div class="stat"><b>${it?fmt(book):"-"}</b><span>الرصيد الدفتري</span></div>`:""}<div class="stat"><b id="cnt">${fmt(counted)}</b><span>الكمية المجرودة</span></div></div>
+   <div class="row" style="margin-top:8px"><label style="margin:0;flex:1"><input type="radio" name="md" value="add" style="width:auto" checked> إضافة للمجرود</label>${S.sync&&S.sync.on?"":`<label style="margin:0;flex:1"><input type="radio" name="md" value="set" style="width:auto"> تحديد الكمية الفعلية بتاعتك</label>`}</div>
    <label id="ql">الكمية المراد إضافتها</label>
    <div class="row"><input id="qty" type="text" inputmode="decimal" autocomplete="off" value="1"><button class="b grn fit" id="add">إضافة</button></div>
    ${it?"":`<label>اسم/وصف البند (اختياري)</label><input id="nm">`}
    <div style="margin-top:8px" id="after"></div></div>`;
-  if(it)$("#after").innerHTML=`النتيجة: ${tag(st)} الفرق <b dir="ltr">${fmt(counted-book)}</b>`;
-  const taskCnt=countedFor(t.loc,c,t.id);
-  document.querySelectorAll("[name=md]").forEach(r=>r.onchange=()=>{const set=r.value==="set"&&r.checked;if(!r.checked)return;$("#ql").textContent=set?"الكمية الفعلية الإجمالية لهذا البند في المهمة":"الكمية المراد إضافتها";$("#add").textContent=set?"تثبيت":"إضافة";$("#qty").value=set?taskCnt:1;$("#qty").select()});
+  if(it&&SB)$("#after").innerHTML=`النتيجة: ${tag(st)} الفرق <b dir="ltr">${fmt(counted-book)}</b>`;
+  const taskCnt=ownFor(t.loc,c,t.id);
+  document.querySelectorAll("[name=md]").forEach(r=>r.onchange=()=>{const set=r.value==="set"&&r.checked;if(!r.checked)return;$("#ql").textContent=set?"الكمية الفعلية اللي سجلتها في المهمة":"الكمية المراد إضافتها";$("#add").textContent=set?"تثبيت":"إضافة";$("#qty").value=set?taskCnt:1;$("#qty").select()});
   $("#add").onclick=()=>{const set=document.querySelector("[name=md]:checked").value==="set"&&!(S.sync&&S.sync.on);const raw=$("#qty").value;if(raw===""||isNaN(qn(raw))){toast("اكتب كمية");return}let q=qn(raw);
-    if(set){q=q-taskCnt;if(q===0){toast("الكمية مسجلة بالفعل");return}}else if(!q){toast("اكتب كمية");return}
-    addCount(t,c,it?it.name:($("#nm")?$("#nm").value:""),q,false)};
+    if(set){if(q<0){toast("الكمية مش ممكن تكون بالسالب");return}const fv=(report(t.loc,t.id).find(r=>norm(r.code)===norm(c))||{}).counted;if(fv!=null&&Math.abs(q-fv)<1e-9){toast("الكمية مسجلة بالفعل");return}}
+    else if(!q){toast("اكتب كمية");return}
+    addCount(t,c,it?it.name:($("#nm")?$("#nm").value:""),q,false,set)};
   $("#qty").onkeydown=e=>{if(e.key==="Enter")$("#add").click()};
   $("#qty").select();
 }
-function addCount(t,code,name,qty,fromAuto){
-  S.counts.push({id:uid(),taskId:t.id,loc:t.loc,code,name,qty,ts:Date.now(),by:(S.settings&&S.settings.counter)||""});syncPush(S.counts[S.counts.length-1]);save();
+function addCount(t,code,name,qty,fromAuto,asSet){
+  if(asSet){if(!setCount(t.loc,code,name,qty))return}
+  else{S.counts.push({id:uid(),taskId:t.id,loc:t.loc,code,name,qty,ts:Date.now(),by:(S.settings&&S.settings.counter)||""});syncPush(S.counts[S.counts.length-1]);save()}
   const it=findItems(code,t.loc)[0];const counted=countedFor(t.loc,code);const st=statusOf(it?it.book:0,counted,!!it,true);
   const old=$("#code");
   vScan();
-  const cls=!it?"unk":st==="ok"?"ok":st==="short"?"short":"over";
+  const SB=showBook();
+  const cls=!it?"unk":SB?(st==="ok"?"ok":st==="short"?"short":"over"):"";
   beep(true);
   $("#result").innerHTML=`<div class="res ${cls}"><div class="mut">تم الحفظ</div><div class="big">${esc(code)}</div><div>${esc(it?it.name:name||"")}</div>${it&&it.cat?`<div class="mut">التصنيف: ${esc(it.cat)}</div>`:""}
-   <div class="grid" style="margin-top:8px"><div class="stat"><b>${it?fmt(it.book):"-"}</b><span>الرصيد الدفتري</span></div><div class="stat"><b>${fmt(counted)}</b><span>المجرود</span></div></div>
-   <div style="margin-top:8px">النتيجة: ${tag(st)} الفرق <b dir="ltr">${fmt(counted-(it?it.book:0))}</b></div></div>`;
+   <div class="grid" style="margin-top:8px${SB?"":";grid-template-columns:1fr"}">${SB?`<div class="stat"><b>${it?fmt(it.book):"-"}</b><span>الرصيد الدفتري</span></div>`:""}<div class="stat"><b>${fmt(counted)}</b><span>الكمية المجرودة</span></div></div>
+   ${SB?`<div style="margin-top:8px">النتيجة: ${tag(st)} الفرق <b dir="ltr">${fmt(counted-(it?it.book:0))}</b></div>`:""}</div>`;
 }
 async function startCam(){
   if(cam){stopCam();$("#reader").classList.add("hide");return}
@@ -342,16 +422,31 @@ function vTasks(){
    <label>اسم المهمة</label><input id="tn" placeholder="مثال: جرد مخزن الحديد - نوفمبر">
    <label>الموقع</label><select id="tl">${locs.map(l=>`<option>${esc(l)}</option>`).join("")}</select>
    <div class="row" style="margin-top:8px"><input id="tnew" placeholder="أو اكتب موقعاً جديداً"></div>
+   <label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:10.5pt"><input type="checkbox" id="trc" style="width:auto"> جرد تاني — يستبدل مهمة سابقة بدل ما يجمع عليها</label>
+   <div id="trcw" class="hide"><label>المهمة اللي بتتعوّض</label><select id="trp"></select><div class="mut" style="font-size:9.5pt;margin-top:4px">الجرد التاني بيحل رقم المهمة دي مكانها، مش بيضاف عليها.</div></div>
    <div style="margin-top:8px"><button class="b" id="mk">إنشاء</button></div></div>
   <div class="card"><h2>المهام</h2><div class="pill" style="margin-bottom:8px">${["all","new","run","done"].map(k=>`<button class="b sm ${tf===k?"":"sec"}" data-f="${k}">${k==="all"?"الكل":TST[k]}</button>`).join("")}</div>
   <div id="tl2"></div></div>${S.bin.length?`<div class="card"><h2>🗑 مهام محذوفة (${S.bin.length})</h2><p class="mut">مهام اتحذفت بعملياتها. تقدر ترجّع أي مهمة منها، أو تمسحها نهائياً.</p><div id="binl"></div></div>`:""}`;
+  const fillRep=()=>{const loc=($("#tnew").value.trim()||$("#tl").value||"").trim();
+    const opts=S.tasks.filter(t=>t.loc===loc&&t.mode!=="recount"&&!t.del);
+    if($("#trp"))$("#trp").innerHTML=opts.length?opts.slice().reverse().map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join(""):`<option value="">مفيش مهمة سابقة في الموقع ده</option>`};
+  if($("#trc"))$("#trc").onchange=e=>{$("#trcw").classList.toggle("hide",!e.target.checked);if(e.target.checked)fillRep()};
+  if($("#tl"))$("#tl").onchange=fillRep;if($("#tnew"))$("#tnew").oninput=fillRep;
   $("#mk").onclick=()=>{const loc=($("#tnew").value.trim()||$("#tl").value||"").trim();if(!loc){toast("اختر الموقع (استورد الأرصدة أولاً أو اكتب موقعاً)");return}
-    const name=$("#tn").value.trim()||("جرد "+loc);const t={id:uid(),name,loc,status:"new",created:Date.now()};S.tasks.push(t);S.activeTask=t.id;syncTask(t);save();toast("تم إنشاء المهمة");vTasks()};
+    const rec=$("#trc")&&$("#trc").checked;const repId=rec&&$("#trp")?$("#trp").value:"";
+    if(rec&&!repId){toast("اختار المهمة اللي الجرد التاني بيستبدلها");return}
+    const name=$("#tn").value.trim()||(rec?"جرد تاني - ":"جرد ")+loc;const t={id:uid(),name,loc,status:"new",created:Date.now()};
+    if(rec){t.mode="recount";t.replaces=repId}
+    S.tasks.push(t);S.activeTask=t.id;syncTask(t);save();toast(rec?"تم إنشاء جرد تاني بيستبدل المهمة القديمة":"تم إنشاء المهمة");vTasks()};
   document.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{tf=b.dataset.f;vTasks()});
+  const REPL=replacedIds();
   const l=S.tasks.filter(t=>tf==="all"||t.status===tf).slice().reverse();
-  $("#tl2").innerHTML=l.length?l.map(t=>{const rs=report(t.loc,t.id).filter(r=>r.hasCount);const n=S.counts.filter(c=>c.taskId===t.id).length;return`<div class="rowitem" style="align-items:flex-start"><div><b>${esc(t.name)}</b> ${S.activeTask===t.id?"⭐":""}<div class="mut">${esc(t.loc)} - ${rs.length} بند - ${n} مسح</div></div><div class="pill">${statusTag(t.status)}<button class="b sm" data-a="${t.id}">اختيار</button><select data-s="${t.id}" style="width:auto;padding:5px">${Object.keys(TST).map(k=>`<option value="${k}" ${t.status===k?"selected":""}>${TST[k]}</option>`).join("")}</select><button class="b sm red" data-x="${t.id}">حذف</button></div></div>`}).join(""):`<div class="mut">لا توجد مهام</div>`;
+  $("#tl2").innerHTML=l.length?l.map(t=>{const rs=report(t.loc,t.id).filter(r=>r.hasCount);const n=S.counts.filter(c=>c.taskId===t.id).length;return`<div class="rowitem" style="align-items:flex-start"><div><b>${esc(t.name)}</b> ${S.activeTask===t.id?"⭐":""}${t.mode==="recount"?` <span class="tag t-none">جرد تاني</span>`:""}${REPL.has(t.id)?` <span class="tag t-over">اتعوّض</span>`:""}<div class="mut">${esc(t.loc)} - ${rs.length} بند - ${n} مسح</div></div><div class="pill">${statusTag(t.status)}<button class="b sm" data-a="${t.id}">اختيار</button><select data-s="${t.id}" style="width:auto;padding:5px">${Object.keys(TST).map(k=>`<option value="${k}" ${t.status===k?"selected":""}>${TST[k]}</option>`).join("")}</select><button class="b sm red" data-x="${t.id}">حذف</button></div></div>`}).join(""):`<div class="mut">لا توجد مهام</div>`;
   document.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>{S.activeTask=b.dataset.a;save();go("scan")});
-  document.querySelectorAll("[data-s]").forEach(b=>b.onchange=()=>{const _t=S.tasks.find(t=>t.id===b.dataset.s);if(!_t)return;_t.status=b.value;syncTask(_t);save();vTasks()});
+  document.querySelectorAll("[data-s]").forEach(b=>b.onchange=()=>{const _t=S.tasks.find(t=>t.id===b.dataset.s);if(!_t)return;
+    if(b.value==="done"&&_t.mode==="recount"){const un=report(_t.loc,_t.id).filter(r=>!r.hasCount).length;
+      if(un>0&&!confirm("فيه "+fmt(un)+" بند في الجرد التاني ما اتجردوش لسه. تقفل المهمة برضه؟")){b.value=_t.status;return}}
+    _t.status=b.value;syncTask(_t);save();vTasks()});
   document.querySelectorAll("[data-x]").forEach(b=>b.onclick=()=>{if(b.dataset.c!=="1"){b.dataset.c="1";b.textContent="تأكيد الحذف";return}const id=b.dataset.x;const t=S.tasks.find(x=>x.id===id);if(!t)return;S.bin.push({t:t,cs:S.counts.filter(c=>c.taskId===id),ts:Date.now()});S.tasks=S.tasks.filter(x=>x.id!==id);S.counts=S.counts.filter(c=>c.taskId!==id);if(S.activeTask===id)S.activeTask=null;syncTask(Object.assign({},t,{del:true}));save();toast("انتقلت للمهام المحذوفة وتقدر ترجّعها");vTasks()});
   const bl=$("#binl");if(bl){bl.innerHTML=S.bin.map((e,i)=>({e:e,i:i})).reverse().map(o=>`<div class="rowitem"><div><b>${esc(o.e.t.name)}</b><div class="mut">${esc(o.e.t.loc)} - ${o.e.cs.length} مسح - حُذفت ${new Date(o.e.ts).toLocaleString("en-GB")}</div></div><div class="pill"><button class="b sm" data-r="${o.i}">ترجيع</button><button class="b sm red" data-xx="${o.i}">حذف نهائي</button></div></div>`).join("");
     document.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{const e=S.bin[+b.dataset.r];if(!e)return;let tt=S.tasks.find(t=>t.id===e.t.id)||S.tasks.find(t=>t.loc===e.t.loc&&norm(t.name)===norm(e.t.name));if(!tt){S.tasks.push(e.t);tt=e.t}const have=new Set(S.counts.map(c=>c.id));e.cs.forEach(c=>{if(!have.has(c.id)){if(c.taskId!==tt.id)c.taskId=tt.id;S.counts.push(c)}});S.bin.splice(+b.dataset.r,1);if(tt)syncTask(Object.assign({},tt,{del:false}));save();toast("تمت استعادة المهمة بعملياتها");vTasks()});
@@ -360,42 +455,105 @@ function vTasks(){
 let tf="all";
 
 /* ---------- manual count ---------- */
-let mLoc="",mTask="",mCat="",mQ="",mLimit=150;
+let mLoc="",mTask="",mCat="",mQ="",mLimit=150,mAdd=false;
 function mManual(){return (S.settings&&S.settings.counter)||""}
+function addForm(cats){return `<div class="card" id="addc"><h2>إضافة بند جديد</h2>
+ <div class="mut">هيتضاف على موقع «${esc(mLoc)}» ويتزامن مع باقي الأجهزة زي أي بند عادي.</div>
+ <label>كود البند *</label><input id="a_code" autocomplete="off" placeholder="مثال: 1050">
+ <label>اسم البند *</label><input id="a_name" autocomplete="off" placeholder="مثال: مسامير 3 سم">
+ <div class="row"><div style="flex:1 1 150px"><label>التصنيف</label><input id="a_cat" list="acats" autocomplete="off" placeholder="اختار أو اكتب جديد"><datalist id="acats">${cats.map(c=>`<option value="${esc(c)}"></option>`).join("")}</datalist></div>
+  <div style="flex:1 1 120px"><label>الوحدة</label><input id="a_unit" autocomplete="off" placeholder="مثال: كجم"></div></div>
+ <div class="row"><div style="flex:1 1 150px"><label>الرصيد الدفتري</label><input id="a_book" inputmode="decimal" autocomplete="off" placeholder="0"></div>
+  <div style="flex:1 1 150px"><label>مجرودك (اختياري)</label><input id="a_qty" inputmode="decimal" autocomplete="off" placeholder="—"></div></div>
+ <div class="row"><div style="flex:1 1 150px"><label>سعر الوحدة (اختياري)</label><input id="a_price" inputmode="decimal" autocomplete="off" placeholder="مثال: 12.5"></div></div>
+ <div class="mut" style="font-size:9pt;margin-top:2px">لو كتبت السعر، قيمة البند هتتحسب لوحدها في التقرير وشيت المطابقة. سيبها فاضية لو السعر مش معروف.</div>
+ <div id="a_err" style="color:var(--bad);font-size:9.5pt;min-height:16px;margin-top:4px"></div>
+ <div class="row"><button class="b grn" id="aok">إضافة البند</button><button class="b sec" id="acancel">إلغاء</button></div></div>`}
+function addItem(){
+ const er=$("#a_err");if(er)er.textContent="";
+ if(!mLoc){toast("اختار الموقع الأول");return false}
+ const code=String($("#a_code").value||"").trim().replace(/[\u0660-\u0669]/g,d=>d.charCodeAt(0)-0x660).replace(/[\u06f0-\u06f9]/g,d=>d.charCodeAt(0)-0x6f0),name=String($("#a_name").value||"").trim();
+ const cat=String($("#a_cat").value||"").trim(),unit=String($("#a_unit").value||"").trim();
+ const rb=String($("#a_book").value||"").trim(),rq=String($("#a_qty").value||"").trim(),rp=String(($("#a_price")||{}).value||"").trim();
+ if(!code){if(er)er.textContent="اكتب كود البند";$("#a_code").focus();return false}
+ if(!name){if(er)er.textContent="اكتب اسم البند";$("#a_name").focus();return false}
+ let book=0;if(rb){book=qn(rb);if(!isFinite(book)){if(er)er.textContent="الرصيد الدفتري لازم يكون رقم";$("#a_book").focus();return false}if(book<0){if(er)er.textContent="الرصيد الدفتري مش ممكن يكون بالسالب";$("#a_book").focus();return false}}
+ let qty=null;if(rq){qty=qn(rq);if(!isFinite(qty)){if(er)er.textContent="مجرودك لازم يكون رقم";$("#a_qty").focus();return false}if(qty<0){if(er)er.textContent="مجرودك مش ممكن يكون بالسالب";$("#a_qty").focus();return false}}
+ let price=null;if(rp){price=qn(rp);if(!isFinite(price)||price<0){if(er)er.textContent="سعر الوحدة لازم يكون رقم موجب";$("#a_price").focus();return false}if(price===0)price=null}
+ const dup=findItems(code,mLoc)[0];
+ if(dup){toast("البند موجود بالفعل — "+dup.name);mAdd=false;mQ=code;mLimit=150;vManual();return false}
+ const it={loc:mLoc,code:code,name:name,cat:cat,unit:unit,book:book,barcode:"",price:price,man:1};
+ S.items.push(it);invItems();syncItem(it);save();
+ if(qty!==null)setCount(mLoc,code,name,qty);
+ mAdd=false;mQ="";mCat="";
+ const rows2=report(mLoc,mTask||null);
+ const ix=rows2.findIndex(r=>norm(r.code)===norm(code));
+ if(ix>=0)mLimit=Math.max(mLimit,ix+20);
+ vManual();
+ setTimeout(()=>{const el=[...document.querySelectorAll(".qin")].find(x=>x.dataset.c===code);
+  if(el){const tr=el.closest("tr");tr.style.background="#fff8d6";tr.scrollIntoView({block:"center"});el.focus();
+   setTimeout(()=>{tr.style.background=""},2500)}},60);
+ toast("اتضاف البند "+code+(qty!==null?" واتسجل مجرود "+fmt(qty):""));
+ return true}
 function vManual(){
+  const SB=showBook();
   const locs=locations();if(!mLoc||!locs.includes(mLoc))mLoc=locs[0]||"";
-  if(!locs.length){$("#app").innerHTML=`<div class="card"><h2>الجرد الفعلي</h2><p class="mut">لا توجد بيانات. استورد الأرصدة من تبويب البيانات الأول.</p></div>`;return}
+  if(!locs.length){$("#app").innerHTML=`<div class="card"><h2>الجرد الفعلي</h2><p class="mut">لا توجد مواقع لسه. استورد الأرصدة من تبويب البيانات الأول، وبعد كده تقدر تضيف بنود بإيدك من هنا.</p></div>`;return}
   const tasks=S.tasks.filter(t=>t.loc===mLoc);if(mTask&&!tasks.find(t=>t.id===mTask))mTask="";
   const all=report(mLoc,mTask||null),sm=summary(all);
   const cats=[...new Set(all.map(r=>r.cat).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ar"));if(mCat&&!cats.includes(mCat))mCat="";
   const qq=norm(mQ);
   const rs=all.filter(r=>(!qq||norm(r.code).indexOf(qq)>=0||norm(r.name).indexOf(qq)>=0||norm(r.cat).indexOf(qq)>=0)&&(!mCat||r.cat===mCat));
   const done=all.filter(r=>r.hasCount).length,pct=all.length?Math.round(done/all.length*100):0;
-  $("#app").innerHTML=`<div class="card"><h2>الجرد الفعلي</h2>
+  const meN=me();
+  const ownOf=r=>(meN&&r.by&&r.by[meN]!=null)?r.by[meN]:(meN?null:(r.hasCount?r.counted:null));
+  const othOf=r=>{if(!meN||!r.by)return 0;const o=r.counted-(r.by[meN]||0);return o>0?Math.round(o*1e6)/1e6:0};
+  const othNote=r=>{const o=othOf(r);if(!o)return"";const n=Object.keys(r.by).filter(k=>k!==meN&&k!=="-");
+    return `<div class="mut" style="font-size:9pt;margin-top:3px;color:var(--bad)">⚠ غيرك سجّل ${fmt(o)}${n.length===1?" ("+esc(n[0])+")":n.length>1?" ("+n.length+" عدّاد)":""}</div>`};
+  $("#app").innerHTML=`<div class="card"><div class="hrow"><h2>الجرد الفعلي</h2><button class="eye${SB?" on":""}" id="eyeb" type="button" aria-pressed="${SB?"true":"false"}"><span class="eyet"><span class="eyek"></span></span><span class="eyel">${SB?"الرصيد ظاهر":"الرصيد مخفي"}</span></button></div>
    <div class="mut">اكتب المجرود بإيدك بند بند. كل رقم بيتسجل باسمك زي المسح، وتعديل نفس البند بيعدّل رقمك مش بيضيف عليه.</div>
    <div class="row" style="margin-top:10px"><div style="flex:1 1 160px"><label>الموقع</label><select id="ml">${locs.map(l=>`<option ${l===mLoc?"selected":""}>${esc(l)}</option>`).join("")}</select></div>
     <div style="flex:1 1 160px"><label>المهمة</label><select id="mt"><option value="">كل المهام</option>${tasks.map(t=>`<option value="${t.id}" ${t.id===mTask?"selected":""}>${esc(t.name)}</option>`).join("")}</select></div></div>
    <label>بحث</label><input id="mq" type="search" autocomplete="off" placeholder="كود البند أو اسمه أو التصنيف" value="${esc(mQ)}">
    ${cats.length?`<label>التصنيف</label><select id="mc"><option value="">كل التصنيفات</option>${cats.map(c=>`<option ${c===mCat?"selected":""}>${esc(c)}</option>`).join("")}</select>`:""}
+   <div class="row" style="margin-top:10px"><button class="b" id="madd" style="background:var(--ok);color:#fff;flex:1 1 100%">+ إضافة بند جديد</button></div><div class="mut" style="font-size:9pt;margin-top:4px">مش موجود في الدفتر؟ ضيفه من هنا بدل ما ترجع لملف الإكسل.</div>
    <div class="prog" style="margin-top:12px"><div class="bar"><span style="width:${pct}%"></span></div>
     <div class="mut" style="margin-top:6px">تم ${fmt(done)} من ${fmt(all.length)} بند (${pct}%)${qq||mCat?` — بتشوف ${rs.length} بند`:""}</div></div></div>
-  <div class="card"><div class="scroll rt man"><table><tr><th>الكود</th><th>البند</th><th>الدفتري</th><th>المجرود</th><th>الحالة</th></tr>
-   ${rs.slice(0,mLimit).map(r=>`<tr><td>${esc(r.code)}</td><td>${esc(r.name)}</td><td>${r.hasBook?fmt(r.book):""}</td><td><input class="qin" data-c="${esc(r.code)}" inputmode="decimal" autocomplete="off" value="${r.hasCount?r.counted:""}" placeholder="—"></td><td>${tag(r.status)}</td></tr>`).join("")||`<tr><td colspan="5" class="mut">${all.length?"لا توجد بنود مطابقة للبحث":"الموقع ده مفيهوش بنود في الرصيد الدفتري. استورد الأرصدة من تبويب البيانات أو اختار موقع تاني."}</td></tr>`}</table></div>
-   ${rs.length>mLimit?`<div class="mut" style="margin-top:8px">عرض ${mLimit} من ${rs.length} بند. <button class="b sm sec" id="mmore">عرض المزيد</button></div>`:""}
-   <div class="row" style="margin-top:10px"><button class="b sec" id="mxl">تصدير المطابقة Excel</button></div></div>`;
+  ${mAdd?addForm(cats):""}
+  <div class="card"><div class="scroll rt man"><table><tr><th>الكود</th><th>البند</th>${SB?"<th>الرصيد الدفتري</th>":""}<th>سعر الوحدة</th><th>مجرودك</th>${SB?"<th>الحالة</th>":""}</tr>
+   ${rs.slice(0,mLimit).map(r=>`<tr><td>${esc(r.code)}</td><td>${isManItem(mLoc,r.code)?`<button class="b sm red" data-x="${esc(r.code)}" title="مسح البند" style="padding:6px 9px;font-size:12px;line-height:1;margin-inline-end:6px;vertical-align:middle">🗑</button>`:""}${esc(r.name)}</td>${SB?`<td>${r.hasBook?fmt(r.book):""}</td>`:""}<td>${r.hasBook?`<input class="pin" data-c="${esc(r.code)}" inputmode="decimal" autocomplete="off" value="${r.price>0?r.price:""}" placeholder="—">`:""}</td><td><input class="qin" data-c="${esc(r.code)}" inputmode="decimal" autocomplete="off" value="${ownOf(r)!=null?ownOf(r):""}" placeholder="—">${othNote(r)}</td>${SB?`<td>${tag(r.status)}</td>`:""}</tr>`).join("")||`<tr><td colspan="${SB?6:4}" class="mut">${all.length?"لا توجد بنود مطابقة للبحث":"الموقع ده مفيهوش بنود في الرصيد الدفتري. استورد الأرصدة من تبويب البيانات أو اختار موقع تاني."}</td></tr>`}</table></div>
+   ${rs.length>mLimit?`<div class="row" style="margin-top:8px;align-items:center;gap:8px"><span class="mut">عرض ${mLimit} من ${rs.length} بند</span><button class="b sm sec" id="mmore">عرض المزيد</button></div>`:""}
+   <div class="row" style="margin-top:10px"><button class="b sec" id="mxl">تصدير المطابقة Excel</button><button class="b sec" id="mpr">🖨 كشف جرد ورقي</button></div>
+   <label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-size:10.5pt"><input type="checkbox" id="mprb" style="width:auto"> اطبع الرصيد الدفتري كمان</label></div>`;
   const qi=$("#mq");if(qi)qi.oninput=e=>{mQ=e.target.value;const pos=e.target.selectionStart;mLimit=150;vManual();const q2=$("#mq");if(q2){q2.focus();try{q2.setSelectionRange(pos,pos)}catch(_){}}};
-  $("#ml").onchange=e=>{mLoc=e.target.value;mTask="";mCat="";mQ="";mLimit=150;vManual()};
-  $("#mt").onchange=e=>{mTask=e.target.value;mLimit=150;vManual()};
+  $("#ml").onchange=e=>{mLoc=e.target.value;mTask="";mCat="";mQ="";mLimit=150;mAdd=false;vManual()};
+  $("#mt").onchange=e=>{mTask=e.target.value;mLimit=150;mAdd=false;vManual()};
   if($("#mc"))$("#mc").onchange=e=>{mCat=e.target.value;mLimit=150;vManual()};
   if($("#mmore"))$("#mmore").onclick=()=>{mLimit+=300;vManual()};
   $("#mxl").onclick=()=>exportReport([mLoc],mTask||null);
+  if($("#mpr"))$("#mpr").onclick=()=>printSheet(!!($("#mprb")&&$("#mprb").checked));
+  if($("#eyeb"))$("#eyeb").onclick=()=>{S.settings=S.settings||{};const v=!showBook();S.settings.showBook=v;if(v)logReveal();saveNow();vManual()};
+  document.querySelectorAll(".man [data-x]").forEach(b=>b.onclick=()=>{if(delItem(mLoc,b.dataset.x))vManual()});
+  if($("#madd"))$("#madd").onclick=()=>{mAdd=true;vManual()};
+  if($("#acancel"))$("#acancel").onclick=()=>{mAdd=false;vManual()};
+  if($("#aok"))$("#aok").onclick=()=>addItem();
+  ["a_code","a_name","a_cat","a_unit","a_book","a_qty","a_price"].forEach(id=>{const el=$("#"+id);
+    if(el)el.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();addItem()}})});
   document.querySelectorAll(".qin").forEach(inp=>{
     inp.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();inp.blur()}});
     inp.addEventListener("change",()=>{const row=rs.find(r=>r.code===inp.dataset.c);const raw=String(inp.value||"").trim();
       if(!raw){if(clearCount(mLoc,inp.dataset.c)){toast("اتمسح رقمك في "+inp.dataset.c);vManual()}else{inp.value="";}return}
       const v=qn(raw);
-      if(!isFinite(v)){toast("اكتب رقم صحيح");inp.value=row&&row.hasCount?row.counted:"";return}
-      if(setCount(mLoc,inp.dataset.c,row?row.name:"",v)){toast("اتسجل "+fmt(v)+(row&&row.name?" — "+row.name:""));vManual()}});
+      const back=row?(ownOf(row)!=null?ownOf(row):""):"";
+      if(!isFinite(v)){toast("اكتب رقم صحيح");inp.value=back;return}if(v<0){toast("الكمية مش ممكن تكون بالسالب");inp.value=back;return}
+      if(setCount(mLoc,inp.dataset.c,row?row.name:"",v)){const o=row?othOf(row):0;
+        toast("اتسجل رقمك "+fmt(v)+(row&&row.name?" — "+row.name:"")+(o?" (غيرك سجّل "+fmt(o)+")":""));vManual()}});
+  });
+  document.querySelectorAll(".pin").forEach(inp=>{
+    inp.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();inp.blur()}});
+    inp.addEventListener("change",()=>{const row=rs.find(r=>r.code===inp.dataset.c);
+      if(setPrice(mLoc,inp.dataset.c,inp.value)){toast("اتسجل سعر البند"+(row&&row.name?" — "+row.name:""));vManual()}
+      else{toast("اكتب سعر صحيح");inp.value=row&&row.price>0?row.price:""}});
   });
   if(window.__mq){window.__mq=0;const q3=$("#mq");if(q3){q3.focus();try{q3.select()}catch(e){}}}
 }
@@ -413,32 +571,120 @@ function vReports(){
   const gs=cats.map(c=>({c,s:summary(all.filter(r=>r.cat===c))}));const unc=all.filter(r=>!r.cat);if(unc.length&&cats.length)gs.push({c:"بدون تصنيف",s:summary(unc)});
   const byName={};all.forEach(r=>{if(!r.by)return;Object.entries(r.by).forEach(([k,v])=>{if(k==="-")return;const o=byName[k]=byName[k]||{n:0,q:0};o.n++;o.q+=v})});
   const byKeys=Object.keys(byName).sort((a,b)=>byName[b].q-byName[a].q);
+  const vt=pricedValue(all);
+  const rcTask=rTask?S.tasks.find(t=>t.id===rTask):null;
+  const rcLeft=(rcTask&&rcTask.mode==="recount")?all.filter(r=>!r.hasCount).length:0;
   $("#app").innerHTML=`<div class="card"><h2>تقرير الموقع</h2>
    <label>الموقع</label><select id="rl">${locs.map(l=>`<option ${l===rLoc?"selected":""}>${esc(l)}</option>`).join("")}</select>
    <label>المهمة</label><select id="rt"><option value="">كل المهام</option>${tasks.map(t=>`<option value="${t.id}" ${t.id===rTask?"selected":""}>${esc(t.name)}</option>`).join("")}</select>
    <div class="grid" style="margin-top:10px">
    <div class="stat"><b>${sm.items}</b><span>إجمالي البنود</span></div><div class="stat"><b style="color:var(--ok)">${sm.ok}</b><span>مطابق</span></div>
    <div class="stat"><b style="color:var(--bad)">${sm.short}</b><span>عجز</span></div><div class="stat"><b style="color:var(--warn)">${sm.over}</b><span>زيادة</span></div>
-   <div class="stat"><b>${sm.none}</b><span>لم يُجرد</span></div><div class="stat"><b>${sm.unk}</b><span>غير مسجل بالدفتر</span></div></div></div>
+   <div class="stat"><b>${sm.none}</b><span>لم يُجرد</span></div><div class="stat"><b>${sm.unk}</b><span>غير مسجل بالدفتر</span></div></div>
+   ${rcLeft>0?`<div class="res" style="border-color:var(--warn);background:var(--warnbg);margin-top:10px"><b>⚠ لسه ${fmt(rcLeft)} بند في الجرد التاني ما اتجردوش.</b><div class="mut" style="margin-top:4px">الأرقام اللي فوق بتاعت الجرد التاني بس، والبنود دي لسه ما اتشافتش. متعتمدش التقرير ده على إنه خلص.</div></div>`:""}</div>
+  <div class="card"><h2>القيمة</h2><div class="grid">
+   <div class="stat"><b dir="ltr">${fmt(vt.vb)}</b><span>إجمالي القيمة الدفترية (ج.م)</span></div>
+   <div class="stat"><b dir="ltr">${fmt(vt.va)}</b><span>القيمة الفعلية (ج.م)</span></div>
+   <div class="stat"><b dir="ltr" style="color:var(--bad)">${fmt(vt.vs)}</b><span>قيمة العجز (ج.م)</span></div>
+   <div class="stat"><b dir="ltr" style="color:var(--warn)">${fmt(vt.vo)}</b><span>قيمة الزيادة (ج.م)</span></div>
+   <div class="stat"><b dir="ltr">${fmt(vt.vn)}</b><span>صافي القيمة (ج.م)</span></div>
+   <div class="stat"><b>${fmt(vt.miss)}</b><span>بنود بدون سعر (مش داخلة في الإجمالي)</span></div></div>
+   <p class="mut" style="margin-top:8px">${vt.miss?`فيه <b>${fmt(vt.miss)}</b> بند من غير سعر، فقيمته مش محسوبة في الإجماليات دي. اكتب السعر في عمود «السعر» تحت أو من تبويب الجرد الفعلي، والإجماليات هتتحدّث لوحدها.`:"كل البنود ليها سعر، فالإجماليات كاملة."}</p></div>
   ${cats.length?`<div class="card"><h2>حسب التصنيف</h2><div class="scroll"><table><tr><th>التصنيف</th><th>البنود</th><th>مطابق</th><th>عجز</th><th>زيادة</th><th>لم يُجرد</th></tr>${gs.map(g=>`<tr><td>${esc(g.c)}</td><td>${g.s.items}</td><td>${g.s.ok}</td><td>${g.s.short}</td><td>${g.s.over}</td><td>${g.s.none}</td></tr>`).join("")}</table></div></div>`:""}
   ${byKeys.length?`<div class="card"><h2>العدّادون (${byKeys.length})</h2><div class="scroll"><table><tr><th>العدّاد</th><th>بنود جرّدها</th><th>إجمالي الكمية</th></tr>${byKeys.map(k=>`<tr><td>${esc(k)}${k===me()?" (أنت)":""}</td><td>${byName[k].n}</td><td dir="ltr">${fmt(byName[k].q)}</td></tr>`).join("")}</table></div><p class="mut">العمود ده بيجمع مسح كل التليفونات المتزامنة.</p></div>`:""}
   <div class="card"><label>بحث في البنود</label><input id="rq" type="search" autocomplete="off" placeholder="اكتب كود البند أو اسمه أو التصنيف" value="${esc(rQ)}">
    <div class="mut" style="margin-top:6px">${rQ?`النتايج: ${rs.length} من ${all.length} بند — الإجماليات فوق لسه على كل بنود الموقع.`:`اكتب في الخانة دي عشان توصل لبند بسرعة، وبعدها اكتب المجرود على طول.`}</div>
    ${cats.length?`<label>التصنيف</label><select id="rc"><option value="">كل التصنيفات</option>${cats.map(c=>`<option ${c===rCat?"selected":""}>${esc(c)}</option>`).join("")}</select><div style="height:8px"></div>`:""}<div class="pill" style="margin-bottom:8px">${[["all","الكل"],["others","اتجرد من غيري"],["multi","أكتر من عدّاد"],["ok","مطابق"],["short","عجز"],["over","زيادة"],["none","لم يُجرد"],["unk","غير مسجل"]].map(f=>`<button class="b sm ${rFilter===f[0]?"":"sec"}" data-f="${f[0]}">${f[1]}</button>`).join("")}</div>
-   <div class="scroll rt"><table><tr><th>الكود</th><th>البند</th><th>التصنيف</th><th>الدفتري</th><th>المجرود</th><th>زيادة</th><th>عجز</th><th>الحالة</th><th>العدّاد</th></tr>
-   ${rs.slice(0,rLimit).map(r=>`<tr><td>${esc(r.code)}</td><td>${esc(r.name)}</td><td>${esc(r.cat)}</td><td>${r.hasBook?fmt(r.book):""}</td><td><input class="qin" data-c="${esc(r.code)}" inputmode="decimal" autocomplete="off" value="${r.hasCount?r.counted:""}" placeholder="—"></td><td dir="ltr">${r.hasBook&&r.hasCount&&r.diff>1e-9?fmt(r.diff):""}</td><td dir="ltr">${r.hasBook&&r.hasCount&&r.diff<-1e-9?fmt(r.diff):""}</td><td>${tag(r.status)}</td><td>${r.by?Object.entries(r.by).map(([k,v])=>esc(k)+": "+fmt(v)).join("<br>"):""}${r.multi?" ⚠":""}</td></tr>`).join("")||`<tr><td colspan="9" class="mut">لا توجد نتائج</td></tr>`}</table></div>
-   ${rs.length>rLimit?`<div class="mut" style="margin-top:8px">عرض ${rLimit} من ${rs.length} بند. <button class="b sm sec" id="more">عرض المزيد</button> (التصدير يشمل كل البنود)</div>`:""}
-   <div class="row" style="margin-top:10px"><button class="b" id="xl">تصدير هذا التقرير Excel</button><button class="b sec" id="xa">تصدير كل المواقع Excel</button></div></div>`;
+   <div class="scroll rt"><table><tr><th>الكود</th><th>البند</th><th>التصنيف</th><th>الرصيد الدفتري</th><th>الكمية المجرودة</th><th>السعر</th><th>القيمة الدفترية</th><th>القيمة الفعلية</th><th>زيادة</th><th>عجز</th><th>الحالة</th><th>العدّاد</th></tr>
+   ${rs.slice(0,rLimit).map(r=>`<tr><td>${esc(r.code)}</td><td>${esc(r.name)}</td><td>${esc(r.cat)}</td><td>${r.hasBook?fmt(r.book):""}</td><td><input class="qin" data-c="${esc(r.code)}" inputmode="decimal" autocomplete="off" value="${r.hasCount?r.counted:""}" placeholder="—"></td><td><input class="pin" data-c="${esc(r.code)}" inputmode="decimal" autocomplete="off" value="${r.price>0?r.price:""}" placeholder="—"></td><td dir="ltr">${r.price>0&&r.hasBook?fmt(Math.round(r.book*r.price*100)/100):""}</td><td dir="ltr">${r.price>0&&r.hasCount?fmt(Math.round(r.counted*r.price*100)/100):""}</td><td dir="ltr">${r.hasBook&&r.hasCount&&r.diff>1e-9?fmt(r.diff):""}</td><td dir="ltr">${r.hasBook&&r.hasCount&&r.diff<-1e-9?fmt(r.diff):""}</td><td>${tag(r.status)}</td><td>${r.by?Object.entries(r.by).map(([k,v])=>esc(k)+": "+fmt(v)).join("<br>"):""}${r.multi?" ⚠":""}</td></tr>`).join("")||`<tr><td colspan="12" class="mut">لا توجد نتائج</td></tr>`}</table></div>
+   ${rs.length>rLimit?`<div class="row" style="margin-top:8px;align-items:center;gap:8px"><span class="mut">عرض ${rLimit} من ${rs.length} بند — التصدير يشمل كل البنود</span><button class="b sm sec" id="more">عرض المزيد</button></div>`:""}
+   <div class="row" style="margin-top:10px"><button class="b" id="xl">تصدير هذا التقرير Excel</button><button class="b sec" id="xa">تصدير كل المواقع Excel</button></div></div>
+  <div class="card"><div class="hrow"><h2>سجل المراقبة</h2><span class="tag t-none">${fmt((S.reveals||[]).length)}</span></div>
+   <div class="mut" style="margin-top:6px">كل مرة حد يفتح فيها الرصيد الدفتري بتتسجل هنا: مين، وامتى، وأنهي موقع ومهمة. ومسح بند مضاف بالإيد بيتسجل كمان.</div>
+   <div class="row" style="margin-top:10px"><button class="b sec" id="aud">فتح السجل</button></div></div>`;
   document.querySelectorAll(".qin").forEach(inp=>{
     inp.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();inp.blur()}});
     inp.addEventListener("change",()=>{const row=rs.find(r=>r.code===inp.dataset.c);const v=qn(inp.value);
-      if(!isFinite(v)){toast("اكتب رقم صحيح");inp.value=row&&row.hasCount?row.counted:"";return}
-      if(setCount(rLoc,inp.dataset.c,row?row.name:"",v)){toast("اتسجل "+fmt(v)+(row&&row.name?" — "+row.name:""));vReports()}});
+      const back=row&&row.hasCount?row.counted:"";
+      if(!isFinite(v)){toast("اكتب رقم صحيح");inp.value=back;return}if(v<0){toast("الكمية مش ممكن تكون بالسالب");inp.value=back;return}
+      const oth=(row&&row.by&&me())?Math.round((row.counted-(row.by[me()]||0))*1e6)/1e6:0;
+      const own=Math.round((v-oth)*1e6)/1e6;
+      if(oth>0&&own<0){toast("الرقم أقل من اللي سجّله غيرك ("+fmt(oth)+")");inp.value=back;return}
+      if(setCount(rLoc,inp.dataset.c,row?row.name:"",own)){toast("اتسجل "+fmt(v)+(row&&row.name?" — "+row.name:"")+(oth?" (منهم "+fmt(own)+" بتاعك)":""));vReports()}});
+  });
+  document.querySelectorAll(".pin").forEach(inp=>{
+    inp.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();inp.blur()}});
+    inp.addEventListener("change",()=>{const row=rs.find(r=>r.code===inp.dataset.c);
+      if(setPrice(rLoc,inp.dataset.c,inp.value)){toast("اتسجل سعر البند"+(row&&row.name?" — "+row.name:""));vReports()}
+      else{toast("اكتب سعر صحيح");inp.value=row&&row.price>0?row.price:""}});
   });
   const qi=$("#rq");if(qi)qi.oninput=e=>{rQ=e.target.value;const pos=e.target.selectionStart;rLimit=150;vReports();const q2=$("#rq");if(q2){q2.focus();try{q2.setSelectionRange(pos,pos)}catch(_){}}};
   $("#rl").onchange=e=>{rLoc=e.target.value;rTask="";rCat="";rQ="";rLimit=150;vReports()};if($("#rc"))$("#rc").onchange=e=>{rCat=e.target.value;vReports()};$("#rt").onchange=e=>{rTask=e.target.value;rQ="";vReports()};
   document.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{rFilter=b.dataset.f;rLimit=150;vReports()});
   if($("#more"))$("#more").onclick=()=>{rLimit+=300;vReports()};$("#xl").onclick=()=>exportReport([rLoc],rTask||null);$("#xa").onclick=()=>exportReport(locs,null);
+  if($("#aud"))$("#aud").onclick=()=>go("audit");
+}
+/* ---------- reveal log ---------- */
+let aLoc="";
+function vAudit(){
+  const all=(Array.isArray(S.reveals)?S.reveals:[]).slice().reverse();
+  const locs=[...new Set(all.map(r=>r.loc).filter(Boolean))];
+  if(aLoc&&!locs.includes(aLoc))aLoc="";
+  const arr=aLoc?all.filter(r=>r.loc===aLoc):all;
+  const per={};arr.forEach(r=>{const k=(r.by||"بدون اسم");per[k]=(per[k]||0)+1});
+  const p2=n=>String(n).padStart(2,"0");
+  const dt=ts=>{const d=new Date(ts||0);return{d:p2(d.getDate())+"/"+p2(d.getMonth()+1)+"/"+d.getFullYear(),t:p2(d.getHours())+":"+p2(d.getMinutes())}};
+  $("#app").innerHTML=`<div class="card"><div class="hrow"><h2>سجل المراقبة</h2><button class="b sm sec" id="aback">رجوع</button></div>
+   <div class="mut" style="margin-top:6px">كل مرة حد يفتح فيها الرصيد الدفتري بتتسجل هنا: مين، وامتى، وأنهي موقع ومهمة. ومسح بند مضاف بالإيد بيتسجل كمان.${all.length>=1000?" السجل بيحفظ آخر 1000 إظهار بس.":""}</div>
+   <div class="grid" style="margin-top:10px"><div class="stat"><b>${fmt(arr.length)}</b><span>${aLoc?"إظهار في "+esc(aLoc):"إظهار"}</span></div>${Object.keys(per).slice(0,3).map(k=>`<div class="stat"><b>${fmt(per[k])}</b><span>${esc(k)}</span></div>`).join("")}</div>
+   ${locs.length>1?`<label>الموقع</label><select id="al"><option value="">كل المواقع</option>${locs.map(l=>`<option ${l===aLoc?"selected":""}>${esc(l)}</option>`).join("")}</select>`:""}
+   <div class="row" style="margin-top:10px"><button class="b" id="axl">تصدير السجل Excel</button></div></div>
+   <div class="card"><div class="scroll rt" style="max-height:58vh;overflow:auto"><table><tr><th>#</th><th>التاريخ</th><th>الوقت</th><th>مين</th><th>الموقع</th><th>المهمة</th><th>العملية</th></tr>
+   ${arr.length?arr.slice(0,300).map((r,i)=>{const x=dt(r.ts);return `<tr><td>${i+1}</td><td dir="ltr">${x.d}</td><td dir="ltr">${x.t}</td><td>${esc(r.by||"—")}</td><td>${esc(r.loc||"—")}</td><td>${esc(r.task||"—")}</td><td>${r.kind==="del"?esc(r.text||"مسح بند"):"إظهار الرصيد"}</td></tr>`}).join(""):`<tr><td colspan="7" class="mut">مفيش إظهارات لسه. أول ما حد يفتح الدفتري هيتسجل هنا.</td></tr>`}</table></div>
+   ${arr.length>300?`<div class="mut" style="margin-top:6px">بيظهر آخر 300 سطر — التصدير بيشمل الكل.</div>`:""}</div>`;
+  $("#aback").onclick=()=>go("reports");
+  if($("#al"))$("#al").onchange=e=>{aLoc=e.target.value;vAudit()};
+  $("#axl").onclick=()=>exportAudit(aLoc,arr);
+}
+function exportAudit(loc,arr){
+  const p2=n=>String(n).padStart(2,"0");
+  const rows=[["#","التاريخ","الوقت","مين","الموقع","المهمة","العملية"]];
+  arr.forEach((r,i)=>{const d=new Date(r.ts||0);rows.push([i+1,p2(d.getDate())+"/"+p2(d.getMonth()+1)+"/"+d.getFullYear(),p2(d.getHours())+":"+p2(d.getMinutes()),r.by||"",r.loc||"",r.task||"",r.kind==="del"?(r.text||"مسح بند"):"إظهار الرصيد"])});
+  const ws=XLSX.utils.aoa_to_sheet(rows);ws["!cols"]=[{wch:6},{wch:12},{wch:8},{wch:18},{wch:16},{wch:26}];
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"سجل المراقبة");
+  try{wb.Workbook={Views:[{RTL:true}]}}catch(e){}
+  dl(wb,"Reveals_Log_"+(loc||"All")+"_"+day()+".xlsx");
+}
+/* ---------- paper count sheet ---------- */
+function buildPrint(withBook){
+  const loc=mLoc||(locations()[0]||"");
+  if(!loc)return false;
+  const tid=mTask||null,t=tid?S.tasks.find(x=>x.id===tid):null;
+  const rs=report(loc,tid).slice().sort((a,b)=>String(a.code).localeCompare(String(b.code),"ar",{numeric:true}));
+  const d=new Date(),p2=n=>String(n).padStart(2,"0");
+  const dayStr=p2(d.getDate())+"/"+p2(d.getMonth()+1)+"/"+d.getFullYear();
+  const PER=24,chunks=[];for(let i=0;i<rs.length;i+=PER)chunks.push(rs.slice(i,i+PER));if(!chunks.length)chunks.push([]);
+  const COLS=withBook?8:7;
+  const extra=[`<tr class="exh"><td colspan="${COLS}">أصناف موجودة وغير مدرجة في الكشف</td></tr>`].concat([0,1,2].map(()=>`<tr>${Array(COLS).fill("<td></td>").join("")}</tr>`));
+  const head=`<tr class="hr"><td>م</td><td>الكود</td><td>البند</td><td>الوحدة</td><td>التصنيف</td>${withBook?"<td>الرصيد الدفتري</td>":""}<td>الكمية المجرودة</td><td>ملاحظات</td></tr>`;
+  const row=(r,n)=>`<tr><td>${n}</td><td dir="ltr">${esc(r.code)}</td><td>${esc(r.name)}</td><td>${esc(r.unit||"")}</td><td>${esc(r.cat||"")}</td>${withBook?`<td>${r.hasBook?fmt(r.book):""}</td>`:""}<td></td><td></td></tr>`;
+  const top=`<div class="ph"><div class="ph1">الشروق للهندسة والتجارة والمقاولات — قسم المخازن</div>
+    <div class="ph2">كشف جرد ورقي</div>
+    <div class="ph3">الموقع: <b>${esc(loc)}</b>${t?" — المهمة: <b>"+esc(t.name)+"</b>":""} — التاريخ: ${dayStr} — عدد البنود: ${fmt(rs.length)}</div></div>`;
+  const old=document.getElementById("printarea");if(old)old.remove();
+  const el=document.createElement("div");el.id="printarea";el.dir="rtl";
+  el.innerHTML=chunks.map((ch,ci)=>`<div class="pg">
+     ${top}
+     <table><tbody>${head}${ch.map((r,k)=>row(r,ci*PER+k+1)).join("")}${ci===chunks.length-1?extra.join(""):""}</tbody></table>
+     ${ci===chunks.length-1?`<div class="sig"><span>اسم العدّاد: ..................................</span><span>التوقيع: ..................................</span><span>المراجع: ..................................</span></div>`:""}
+     <div class="pf"><span>صفحة ${ci+1} من ${chunks.length}</span></div>
+   </div>`).join("");
+  document.body.appendChild(el);return true;
+}
+function printSheet(withBook){
+  if(!buildPrint(withBook)){toast("مفيش موقع أو بنود للطباعة");return}
+  try{window.print()}catch(e){}
+  setTimeout(()=>{const x=document.getElementById("printarea");if(x)x.remove()},3000);
 }
 /* ---------- styled xlsx writer (formulas + colors + print setup) ---------- */
 const xe=s=>String(s==null?"":s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
@@ -488,60 +734,83 @@ const LOGO_B64="iVBORw0KGgoAAAANSUhEUgAAAPAAAADwCAIAAACxN37FAAC7BElEQVR42ux9eXxU
 const MS="المطابقة",GS="حسب الموقع والتصنيف";
 function exportReport(locs,tid){
   const all=[];locs.forEach(l=>report(l,tid).forEach(r=>all.push({loc:l,r:r})));
-  const HR=10,D0=11,n=Math.max(D0,D0-1+all.length),R=c=>`$${c}$${D0}:$${c}$${n}`;
+  const HR=12,D0=13,n=Math.max(D0,D0-1+all.length),R=c=>`$${c}$${D0}:$${c}$${n}`;
   const rd=v=>Math.round(v*1e6)/1e6;
   const info=all.map(o=>{const r=o.r,hb=r.hasBook,hc=r.hasCount,F=hb?r.book:null,G=hc?r.counted:null;let st,ov="",sh="";
     if(!hb)st="غير مسجل بالدفتر";else if(!hc)st="لم يُجرد";else{const d=rd(G-F);if(d===0)st="مطابق";else if(d<0){st="عجز";sh=d}else{st="زيادة";ov=d}}
-    return{loc:o.loc,cat:r.cat||"",F:F,G:G,ov:ov,sh:sh,st:st,r:r}});
-  const rows=[],h={1:30,2:24,3:24,5:50,7:62,[HR]:36};
+    const K=(r.price>0?+r.price:null),m2=v=>Math.round(v*100)/100,dd=(F!=null&&G!=null)?rd(G-F):0;return{loc:o.loc,cat:r.cat||"",F:F,G:G,ov:ov,sh:sh,st:st,r:r,K:K,vb:(K!=null&&F!=null)?m2(F*K):0,va:(K!=null&&G!=null)?m2(G*K):0,vs:(K!=null&&F!=null&&G!=null&&dd<0)?m2(dd*K):0,vo:(K!=null&&F!=null&&G!=null&&dd>0)?m2(dd*K):0}});
+  const rows=[],h={1:30,2:24,3:24,5:50,7:62,9:58,[HR]:36};
   const nt=tid?((S.tasks.find(t=>t.id===tid)||{}).name||""):"كل المهام";
+  const _tk=tid?S.tasks.find(t=>t.id===tid):null;
+  const _left=(_tk&&_tk.mode==="recount")?all.filter(o=>!o.r.hasCount).length:0;
   const cn=((S.settings&&S.settings.counter)||"").trim();
   rows[0]=[cE(0),cT("الشروق للهندسة والتجارة والمقاولات - قسم المخازن",SH.TITLE)];
   rows[1]=[cE(0),cT("تقرير مطابقة الجرد",SH.SUB)];
-  rows[2]=[cE(0),cT("الموقع: "+locs.join("، ")+"   |   المهمة: "+nt+"   |   التاريخ: "+day()+(cn?"   |   العدّاد: "+cn:""),SH.NOTE)];
+  rows[2]=[cE(0),cT("الموقع: "+locs.join("، ")+"   |   المهمة: "+nt+"   |   التاريخ: "+day()+(cn?"   |   العدّاد: "+cn:"")+(_left>0?"   |   لسه "+_left+" بند في الجرد التاني ما اتجردوش (الأرقام مش نهائية)":""),SH.NOTE)];
+  const m2s=(a,k)=>Math.round(a.reduce((t,x)=>t+x[k],0)*100)/100;
   const agg=(f)=>{const a=info.filter(f);const c=s=>a.filter(x=>x.st===s).length;const q=(k,s)=>a.filter(x=>x.st===s).reduce((t,x)=>t+x[k],0);
     const ok=c("مطابق"),sh=c("عجز"),ov=c("زيادة"),no=c("لم يُجرد"),un=c("غير مسجل بالدفتر");
-    return{items:a.length,ok:ok,sh:sh,ov:ov,no:no,un:un,qs:rd(q("sh","عجز")),qo:rd(q("ov","زيادة")),pr:(ok+sh+ov+no)?(ok+sh+ov)/(ok+sh+ov+no):0,pm:(ok+sh+ov)?ok/(ok+sh+ov):0}};
+    return{items:a.length,ok:ok,sh:sh,ov:ov,no:no,un:un,qs:rd(q("sh","عجز")),qo:rd(q("ov","زيادة")),pr:(ok+sh+ov+no)?(ok+sh+ov)/(ok+sh+ov+no):0,pm:(ok+sh+ov)?ok/(ok+sh+ov):0,vb:m2s(a,"vb"),va:m2s(a,"va"),vs:m2s(a,"vs"),vo:m2s(a,"vo"),vn:Math.round((m2s(a,"vs")+m2s(a,"vo"))*100)/100}};
   const T=agg(()=>true);
   rows[4]=[["عدد البنود",SH.L_BLU],["مطابق",SH.L_GRN],["عجز",SH.L_RED],["زيادة",SH.L_YEL],["لم يُجرد",SH.L_GRY],["غير مسجل بالدفتر",SH.L_PUR],["كمية العجز",SH.LBL],["كمية الزيادة",SH.LBL],["صافي الفرق (كمية)",SH.LBL],["نسبة الإنجاز",SH.LBL],["نسبة المطابقة",SH.LBL]].map(a=>cT(a[0],a[1]));
   const HB=`(${R("F")}<>"")*(${R("G")}<>"")`,DF=`ROUND(${R("G")}-${R("F")},6)`;
-  rows[5]=[cF(`COUNTA(${R("B")})`,T.items,SH.KPI),cF(`SUMPRODUCT(${HB}*(${DF}=0))`,T.ok,SH.KPI),cF(`SUMPRODUCT(${HB}*(${DF}<0))`,T.sh,SH.KPI),cF(`SUMPRODUCT(${HB}*(${DF}>0))`,T.ov,SH.KPI),cF(`SUMPRODUCT((${R("F")}<>"")*(${R("G")}=""))`,T.no,SH.KPI),cF(`SUMPRODUCT(--(${R("F")}=""))`,T.un,SH.KPI),
+  rows[5]=[cF(`COUNTA(${R("B")})`,T.items,SH.KPI),cF(`SUMPRODUCT(${HB}*(${DF}=0))`,T.ok,SH.KPI),cF(`SUMPRODUCT(${HB}*(${DF}<0))`,T.sh,SH.KPI),cF(`SUMPRODUCT(${HB}*(${DF}>0))`,T.ov,SH.KPI),cF(`SUMPRODUCT((${R("F")}<>"")*(${R("G")}=""))`,T.no,SH.KPI),cF(`IF(COUNTA(${R("B")})=0,0,SUMPRODUCT(--(${R("F")}=""))`,T.un,SH.KPI),
     cF(`SUM(${R("I")})`,T.qs,SH.KPI),cF(`SUM(${R("H")})`,T.qo,SH.KPI),cF("G6+H6",rd(T.qs+T.qo),SH.KPI),cF("IF(B6+C6+D6+E6=0,0,(B6+C6+D6)/(B6+C6+D6+E6))",T.pr,SH.KPIP),cF("IF(B6+C6+D6=0,0,B6/(B6+C6+D6))",T.pm,SH.KPIP)];
-  rows[6]=[cT("قيمة العجز (ج.م)",SH.L_RED),cT("قيمة الزيادة (ج.م)",SH.L_YEL),cT("صافي قيمة الفرق (ج.م)",SH.LBL),cT("إجمالي القيمة الفعلية (ج.م)",SH.L_BLU),cT("إجمالي القيمة الدفترية (ج.م)",SH.L_BLU),cT("القيمة بتتحسب من عمود «سعر الوحدة» (K): اكتب السعر في أي بند وهتتحدّث الإجماليات لوحدها",SH.NOTE)];
-  const vl=(st)=>info.filter(x=>false);
-  rows[7]=[cF(`SUM(${R("P")})`,0,SH.KPIM),cF(`SUM(${R("Q")})`,0,SH.KPIM),cF("A8+B8",0,SH.KPIM),cF(`SUM(${R("N")})`,0,SH.KPIM),cF(`SUM(${R("O")})`,0,SH.KPIM)];
-  rows[HR-1]=["الموقع","كود البند","اسم البند","التصنيف","الوحدة","الرصيد الدفتري","المجرود","زيادة","عجز","الحالة","سعر الوحدة","قيمة الفرق","العدّادون","القيمة الفعلية (ج.م)","القيمة الدفترية (ج.م)","قيمة العجز (ج.م)","قيمة الزيادة (ج.م)"].map(t=>cT(t,SH.H));
-  info.forEach((o,i)=>{const r=D0+i,x=o.r;
+  const missN=info.filter(o=>o.K==null&&(o.F!=null||o.G!=null)).length;
+  rows[6]=[cT("إجمالي القيمة الدفترية (ج.م)",SH.L_BLU),cT("إجمالي القيمة الفعلية (ج.م)",SH.L_BLU),cT("قيمة العجز (ج.م)",SH.L_RED),cT("قيمة الزيادة (ج.م)",SH.L_YEL),cT("صافي القيمة (ج.م)",SH.LBL),cT("بنود بدون سعر (مش داخلة في الإجمالي)",SH.L_YEL),cT("القيمة بتتحسب من عمود «سعر الوحدة» (K): السعر بيتكتب لوحده من التطبيق، وأي تعديل في السعر أو الرصيد بيحدّث الإجماليات",SH.NOTE)];
+  rows[7]=[cF(`SUM(${R("O")})`,T.vb,SH.KPIM),cF(`SUM(${R("N")})`,T.va,SH.KPIM),cF(`SUM(${R("P")})`,T.vs,SH.KPIM),cF(`SUM(${R("Q")})`,T.vo,SH.KPIM),cF("C8+D8",T.vn,SH.KPIM),cF(`SUMPRODUCT((((${R("F")}<>"")+(${R("G")}<>""))>0)*(${R("K")}=""))`,missN,SH.KPIM)];
+  {const FF=R("F"),GG=R("G"),KK=R("K"),tol=`0.005*ROWS(${R("A")})+0.01`;
+   const ck=(x,t)=>cF(`IFERROR(IF(ABS(${x})<=${t},0,ROUND(${x},2)),"خطأ")`,0,SH.NUM);
+   const D=`(${GG}-${FF})`,HBk=HB;
+   rows[8]=["فحص: عدد البنود = مجموع الحالات","فحص: صافي الكمية","فحص: القيمة الدفترية","فحص: القيمة الفعلية","فحص: قيمة العجز","فحص: قيمة الزيادة","فحص: صافي القيمة = الفعلي − الدفتري","النتيجة (كلها = 0)"].map((t,i)=>cT(t,i<7?SH.L_GRY:SH.LBL));
+   rows[9]=[ck("A6-(B6+C6+D6+E6+F6)","0.000001"),ck(`(G6+H6)-SUMPRODUCT(${HBk}*${D})`,"0.000001"),ck(`A8-SUMPRODUCT(${FF}*${KK})`,tol),ck(`B8-SUMPRODUCT(${GG}*${KK})`,tol),ck(`C8-SUMPRODUCT(${HBk}*(${DF}<0)*${D}*${KK})`,tol),ck(`D8-SUMPRODUCT(${HBk}*(${DF}>0)*${D}*${KK})`,tol),ck(`E8-(SUMPRODUCT(${HBk}*${GG}*${KK})-SUMPRODUCT(${HBk}*${FF}*${KK}))`,tol),
+     cF('IFERROR(IF(AND(COUNT(A10:G10)=7,SUMPRODUCT(ABS(A10:G10))=0),"سليم","تحقق: فيه عدم تطابق"),"تحقق: فيه عدم تطابق")',"سليم",SH.KPI)]}
+  rows[HR-1]=["الموقع","كود البند","اسم البند","التصنيف","الوحدة","الرصيد الدفتري","الكمية المجرودة","زيادة","عجز","الحالة","سعر الوحدة","قيمة الفرق","العدّادون","القيمة الفعلية (ج.م)","القيمة الدفترية (ج.م)","قيمة العجز (ج.م)","قيمة الزيادة (ج.م)"].map(t=>cT(t,SH.H));
+  info.forEach((o,i)=>{const r=D0+i,x=o.r;const m2b=v=>Math.round(v*100)/100,dd2=(o.F!=null&&o.G!=null)?Math.round((o.G-o.F)*1e6)/1e6:0;
+   const Lv=(o.K!=null&&(o.ov!==""||o.sh!==""))?m2b(((Number(o.ov)||0)+(Number(o.sh)||0))*o.K):"",Nv=(o.K!=null&&o.G!=null)?m2b(o.G*o.K):"",Ov=(o.K!=null&&o.F!=null)?m2b(o.F*o.K):"",Pv=(o.K!=null&&o.F!=null&&o.G!=null&&dd2<0)?m2b(dd2*o.K):"",Qv=(o.K!=null&&o.F!=null&&o.G!=null&&dd2>0)?m2b(dd2*o.K):"";
     rows[D0-1+i]=[cT(o.loc,SH.TX),cT(x.code,SH.TX),cT(x.name,SH.TX),cT(o.cat,SH.TX),cT(x.unit,SH.NUM),o.F==null?cE(SH.NUM):cN(o.F,SH.NUM),o.G==null?cE(SH.NUM):cN(o.G,SH.NUM),
       cF(`IF(AND(F${r}<>"",G${r}<>"",ROUND(G${r}-F${r},6)>0),ROUND(G${r}-F${r},6),"")`,o.ov,SH.NUM),
       cF(`IF(AND(F${r}<>"",G${r}<>"",ROUND(G${r}-F${r},6)<0),ROUND(G${r}-F${r},6),"")`,o.sh,SH.NUM),
       cF(`IF(F${r}="","غير مسجل بالدفتر",IF(G${r}="","لم يُجرد",IF(ROUND(G${r}-F${r},6)=0,"مطابق",IF(G${r}<F${r},"عجز","زيادة"))))`,o.st,SH.CEN),
-      cE(SH.PRICE),cF(`IF(OR(K${r}="",AND(H${r}="",I${r}="")),"",(N(H${r})+N(I${r}))*K${r})`,"",SH.MONEY),
-      cT((x.by?Object.entries(x.by).map(([k,v])=>k+": "+v).join(" · "):""),SH.NUM),cF(`IF(OR(K${r}="",G${r}=""),"",ROUND(G${r}*K${r},2))`,"",SH.MONEY),cF(`IF(OR(K${r}="",F${r}=""),"",ROUND(F${r}*K${r},2))`,"",SH.MONEY),cF(`IF(OR(K${r}="",F${r}="",G${r}="",ROUND(G${r}-F${r},6)>=0),"",ROUND((G${r}-F${r})*K${r},2))`,"",SH.MONEY),cF(`IF(OR(K${r}="",F${r}="",G${r}="",ROUND(G${r}-F${r},6)<=0),"",ROUND((G${r}-F${r})*K${r},2))`,"",SH.MONEY)]});
+      o.K==null?cE(SH.PRICE):cN(o.K,SH.PRICE),cF(`IF(OR(K${r}="",AND(H${r}="",I${r}="")),"",(N(H${r})+N(I${r}))*K${r})`,Lv,SH.MONEY),
+      cT((x.by?Object.entries(x.by).map(([k,v])=>k+": "+v).join(" · "):""),SH.NUM),cF(`IF(OR(K${r}="",G${r}=""),"",ROUND(G${r}*K${r},2))`,Nv,SH.MONEY),cF(`IF(OR(K${r}="",F${r}=""),"",ROUND(F${r}*K${r},2))`,Ov,SH.MONEY),cF(`IF(OR(K${r}="",F${r}="",G${r}="",ROUND(G${r}-F${r},6)>=0),"",ROUND((G${r}-F${r})*K${r},2))`,Pv,SH.MONEY),cF(`IF(OR(K${r}="",F${r}="",G${r}="",ROUND(G${r}-F${r},6)<=0),"",ROUND((G${r}-F${r})*K${r},2))`,Qv,SH.MONEY)]});
   const rng=`A${D0}:Q${n}`,rule=(f,d,p)=>`<cfRule type="expression" dxfId="${d}" priority="${p}"><formula>${f}</formula></cfRule>`;
-  const main={rows:rows,h:h,cols:[14,12,24,12,9,12,11,10,10,18,11,12,24,14,14,14,14],merges:["A1:A3","B1:Q1","B2:Q2","B3:Q3","F7:K7"],filter:`A${HR}:Q${n}`,titles:`$${HR}:$${HR}`,sel:1,img:1,
-    cf:`<conditionalFormatting sqref="${rng}">`+rule(`AND($F${D0}&lt;&gt;"",$G${D0}&lt;&gt;"",ROUND($G${D0}-$F${D0},6)&lt;0)`,0,1)+rule(`AND($F${D0}&lt;&gt;"",$G${D0}&lt;&gt;"",ROUND($G${D0}-$F${D0},6)&gt;0)`,1,2)+rule(`AND($F${D0}&lt;&gt;"",$G${D0}&lt;&gt;"",ROUND($G${D0}-$F${D0},6)=0)`,2,3)+rule(`AND($F${D0}&lt;&gt;"",$G${D0}="")`,3,4)+rule(`$F${D0}=""`,4,5)+"</conditionalFormatting>"};
+  const main={rows:rows,h:h,cols:[14,12,24,12,9,12,11,10,10,18,11,12,24,14,14,14,14],merges:["A1:A3","B1:Q1","B2:Q2","B3:Q3","G7:M7"],filter:`A${HR}:Q${n}`,titles:`$${HR}:$${HR}`,sel:1,img:1,
+    cf:`<conditionalFormatting sqref="${rng}">`+rule(`AND($F${D0}&lt;&gt;"",$G${D0}&lt;&gt;"",ROUND($G${D0}-$F${D0},6)&lt;0)`,0,1)+rule(`AND($F${D0}&lt;&gt;"",$G${D0}&lt;&gt;"",ROUND($G${D0}-$F${D0},6)&gt;0)`,1,2)+rule(`AND($F${D0}&lt;&gt;"",$G${D0}&lt;&gt;"",ROUND($G${D0}-$F${D0},6)=0)`,2,3)+rule(`AND($F${D0}&lt;&gt;"",$G${D0}="")`,3,4)+rule(`$F${D0}=""`,4,5)+"</conditionalFormatting>"+`<conditionalFormatting sqref="A10:G10"><cfRule type="expression" dxfId="2" priority="6"><formula>AND(ISNUMBER(A10),A10=0)</formula></cfRule><cfRule type="expression" dxfId="0" priority="7"><formula>OR(NOT(ISNUMBER(A10)),A10&lt;&gt;0)</formula></cfRule></conditionalFormatting><conditionalFormatting sqref="H10"><cfRule type="expression" dxfId="2" priority="8"><formula>$H$10="سليم"</formula></cfRule><cfRule type="expression" dxfId="0" priority="9"><formula>$H$10&lt;&gt;"سليم"</formula></cfRule></conditionalFormatting>`};
   const P="'"+MS+"'!",PR=c=>`${P}$${c}$${D0}:$${c}$${n}`;
-  const g=[],gh={};const hdr=["الموقع","التصنيف","البنود","مطابق","عجز","زيادة","لم يُجرد","غير مسجل","كمية العجز","كمية الزيادة","صافي الفرق","نسبة الإنجاز","نسبة المطابقة"];
-  const gRow=(r,loc,cat,f)=>{const a=agg(f);const cr=(cat===null?"":`,${PR("D")},${cat===""?'""':"$B"+r}`),lc=`${PR("A")},$A${r}`;
-    const BS=`(${PR("A")}=$A${r})`+(cat===null?"":`*(${PR("D")}=${cat===""?'""':"$B"+r})`);
+  const g=[],gh={};const hdr=["الموقع","التصنيف","البنود","مطابق","عجز","زيادة","لم يُجرد","غير مسجل","كمية العجز","كمية الزيادة","صافي الفرق","نسبة الإنجاز","نسبة المطابقة","القيمة الدفترية","القيمة الفعلية","قيمة العجز","قيمة الزيادة","صافي القيمة","بنود بدون سعر"];
+  const gRow=(r,loc,cat,f)=>{const TOT=loc===null,a=agg(f);const cr=(cat===null||TOT?"":`,${PR("D")},${cat===""?'""':"$B"+r}`),lc=TOT?`${PR("A")},"<>"`:`${PR("A")},$A${r}`;
+    const BS=TOT?`(${PR("A")}<>"")`:`(${PR("A")}=$A${r})`+(cat===null?"":`*(${PR("D")}=${cat===""?'""':"$B"+r})`);
     const GB=`(${PR("F")}<>"")*(${PR("G")}<>"")`,GD=`ROUND(${PR("G")}-${PR("F")},6)`;
     const NN=(c)=>`SUMPRODUCT(${BS}*${c})`,Sx=(c)=>`SUMIFS(${PR(c)},${lc}${cr})`;
-    return[cT(loc,SH.TX),cT(cat===null?"كل التصنيفات":(cat||"بدون تصنيف"),SH.TX),cF(`COUNTIFS(${lc}${cr})`,a.items,SH.NUM),cF(NN(`${GB}*(${GD}=0)`),a.ok,SH.NUM),cF(NN(`${GB}*(${GD}<0)`),a.sh,SH.NUM),cF(NN(`${GB}*(${GD}>0)`),a.ov,SH.NUM),cF(NN(`(${PR("F")}<>"")*(${PR("G")}="")`),a.no,SH.NUM),cF(NN(`(${PR("F")}="")`),a.un,SH.NUM),
-      cF(Sx("I"),a.qs,SH.NUM),cF(Sx("H"),a.qo,SH.NUM),cF(`I${r}+J${r}`,rd(a.qs+a.qo),SH.NUM),cF(`IF(D${r}+E${r}+F${r}+G${r}=0,0,(D${r}+E${r}+F${r})/(D${r}+E${r}+F${r}+G${r}))`,a.pr,SH.PCT),cF(`IF(D${r}+E${r}+F${r}=0,0,D${r}/(D${r}+E${r}+F${r}))`,a.pm,SH.PCT)]};
+    const mcnt=info.filter(x=>f(x)&&x.K==null&&(x.F!=null||x.G!=null)).length;
+    return[cT(TOT?"إجمالي الشركة":loc,TOT?SH.NUMB:SH.TX),cT(TOT?"كل المواقع":cat===null?"كل التصنيفات":(cat||"بدون تصنيف"),SH.TX),cF(`COUNTIFS(${lc}${cr})`,a.items,SH.NUM),cF(NN(`${GB}*(${GD}=0)`),a.ok,SH.NUM),cF(NN(`${GB}*(${GD}<0)`),a.sh,SH.NUM),cF(NN(`${GB}*(${GD}>0)`),a.ov,SH.NUM),cF(NN(`(${PR("F")}<>"")*(${PR("G")}="")`),a.no,SH.NUM),cF(NN(`(${PR("F")}="")`),a.un,SH.NUM),
+      cF(Sx("I"),a.qs,SH.NUM),cF(Sx("H"),a.qo,SH.NUM),cF(`I${r}+J${r}`,rd(a.qs+a.qo),SH.NUM),cF(`IF(D${r}+E${r}+F${r}+G${r}=0,0,(D${r}+E${r}+F${r})/(D${r}+E${r}+F${r}+G${r}))`,a.pr,SH.PCT),cF(`IF(D${r}+E${r}+F${r}=0,0,D${r}/(D${r}+E${r}+F${r}))`,a.pm,SH.PCT),cF(Sx("O"),a.vb,SH.MONEY),cF(Sx("N"),a.va,SH.MONEY),cF(Sx("P"),a.vs,SH.MONEY),cF(Sx("Q"),a.vo,SH.MONEY),cF(`P${r}+Q${r}`,a.vn,SH.MONEY),cF(NN(`(((${PR("F")}<>"")+(${PR("G")}<>""))>0)*(${PR("K")}="")`),mcnt,SH.NUM)]};
   let rr=0;const gmg=[];
-  g[rr]=[cT("ملخص حسب الموقع والتصنيف",SH.TITLE)];gmg.push("A1:M1");gh[1]=30;rr++;
-  g[rr]=[cT("كل الأرقام هنا معادلات مربوطة بشيت «المطابقة»: أي تعديل في السعر أو الرصيد بيتحدّث لوحده.",SH.NOTE)];gmg.push("A2:M2");rr+=2;
-  const sec=(t)=>{g[rr]=[cT(t,SH.LBLR)];gmg.push(`A${rr+1}:M${rr+1}`);gh[rr+1]=26;rr++;g[rr]=hdr.map(t=>cT(t,SH.H));gh[rr+1]=34;rr++};
-  if(locs.length>1){sec("حسب الموقع");locs.forEach(l=>{g[rr]=gRow(rr+1,l,null,x=>x.loc===l);rr++});rr++}
-  sec("حسب التصنيف");
-  locs.forEach(l=>{const cs=[...new Set(info.filter(x=>x.loc===l).map(x=>x.cat))].sort((a,b)=>(a===""?1:0)-(b===""?1:0)||a.localeCompare(b,"ar"));cs.forEach(c=>{g[rr]=gRow(rr+1,l,c,x=>x.loc===l&&x.cat===c);rr++})});
+  g[rr]=[cT("ملخص حسب الموقع والتصنيف",SH.TITLE)];gmg.push("A1:R1");gh[1]=30;rr++;
+  g[rr]=[cT("كل الأرقام هنا معادلات مربوطة بشيت «المطابقة»: أي تعديل في السعر أو الرصيد بيتحدّث لوحده.",SH.NOTE)];gmg.push("A2:R2");rr+=2;
+  const sec=(t)=>{g[rr]=[cT(t,SH.LBLR)];gmg.push(`A${rr+1}:R${rr+1}`);gh[rr+1]=26;rr++;g[rr]=hdr.map(t=>cT(t,SH.H));gh[rr+1]=34;rr++};
+  sec("إجمالي الشركة");const totR=rr+1;g[rr]=gRow(rr+1,null,null,()=>true);rr+=2;
+  let siteR=null,catR=null;
+  if(locs.length>1){sec("حسب الموقع");siteR=[rr+1,rr+locs.length];locs.forEach(l=>{g[rr]=gRow(rr+1,l,null,x=>x.loc===l);rr++});rr++}
+  sec("حسب التصنيف");catR=[rr+1,0];
+  locs.forEach(l=>{const cs=[...new Set(info.filter(x=>x.loc===l).map(x=>x.cat))].sort((a,b)=>(a===""?1:0)-(b===""?1:0)||a.localeCompare(b,"ar"));cs.forEach(c=>{g[rr]=gRow(rr+1,l,c,x=>x.loc===l&&x.cat===c);rr++})});catR[1]=rr;
   {const byN={};info.forEach(o=>{const b=o.r.by;if(!b)return;Object.entries(b).forEach(([k,v])=>{if(k==="-")return;const x=byN[k]=byN[k]||{n:0,q:0};x.n++;x.q+=v})});
    const bk=Object.keys(byN).sort((a,b)=>byN[b].q-byN[a].q);
    if(bk.length){rr++;g[rr]=[cT("حسب العدّاد",SH.LBLR)];gmg.push(`A${rr+1}:M${rr+1}`);gh[rr+1]=26;rr++;
      g[rr]=[cT("العدّاد",SH.H),cT("بنود جرّدها",SH.H),cT("إجمالي الكمية",SH.H)];gh[rr+1]=30;rr++;
      bk.forEach(k=>{g[rr]=[cT(k,SH.TX),cN(byN[k].n,SH.NUM),cN(byN[k].q,SH.NUM)];rr++})}}
-  const gs={rows:g,h:gh,cols:[18,18,10,10,10,10,10,12,12,12,12,12,12],merges:gmg,titles:null,rtl:1,fit:1};
+  rr++;g[rr]=[cT("فحص الإجماليات (كلها لازم = 0)",SH.LBLR)];gmg.push(`A${rr+1}:R${rr+1}`);gh[rr+1]=26;rr++;
+  const SMP=[["C","A6"],["D","B6"],["E","C6"],["F","D6"],["G","E6"],["H","F6"],["I","G6"],["J","H6"],["K","I6"],["N","A8"],["O","B8"],["P","C8"],["Q","D8"],["R","E8"]];const sumD=(a,b)=>SMP.map(p=>`ABS(SUM(${p[0]}${a}:${p[0]}${b})-${p[0]}${p[1]})`).join("+")+`+IF(${P}$H$10="سليم",0,1)`;
+  const ckS=(x)=>cF(`IFERROR(IF(${x}<=0.005*ROWS(${PR("A")})+0.01,0,ROUND(${x},2)),"خطأ")`,0,SH.NUM);
+  const ckR=[];
+  g[rr]=[cT("فحص",SH.H),cT("التفصيل",SH.H),cT("الفرق",SH.H)];gh[rr+1]=26;rr++;
+  if(siteR){g[rr]=[cT("مجموع المواقع",SH.TX),cT("= الإجمالي",SH.TX),ckS(sumD(siteR[0],siteR[1]))];ckR.push(rr+1);rr++}
+  g[rr]=[cT("مجموع التصنيفات",SH.TX),cT("= الإجمالي",SH.TX),ckS(sumD(catR[0],catR[1]))];ckR.push(rr+1);rr++;
+  g[rr]=[cT("إجمالي الشركة",SH.TX),cT("= شيت المطابقة",SH.TX),ckS(`ABS(C${totR}-${P}A6)+ABS(N${totR}-${P}A8)+ABS(O${totR}-${P}B8)+ABS(P${totR}-${P}C8)+ABS(Q${totR}-${P}D8)+ABS(R${totR}-${P}E8)`)];ckR.push(rr+1);rr++;
+  g[rr]=[cT("نتيجة الفحص",SH.LBL),cT("",SH.LBL),cF(`IF(AND(COUNT(C${ckR[0]}:C${ckR[ckR.length-1]})=${ckR.length},SUMPRODUCT(ABS(C${ckR[0]}:C${ckR[ckR.length-1]}))=0),"سليم","تحقق: فيه عدم تطابق")`,"سليم",SH.KPI)];const stR=rr+1;rr++;
+  const gcf=`<conditionalFormatting sqref="C${ckR[0]}:C${ckR[ckR.length-1]}"><cfRule type="expression" dxfId="2" priority="1"><formula>AND(ISNUMBER(C${ckR[0]}),C${ckR[0]}=0)</formula></cfRule><cfRule type="expression" dxfId="0" priority="2"><formula>OR(NOT(ISNUMBER(C${ckR[0]})),C${ckR[0]}&lt;&gt;0)</formula></cfRule></conditionalFormatting><conditionalFormatting sqref="C${stR}"><cfRule type="expression" dxfId="2" priority="3"><formula>$C$${stR}="سليم"</formula></cfRule><cfRule type="expression" dxfId="0" priority="4"><formula>$C$${stR}&lt;&gt;"سليم"</formula></cfRule></conditionalFormatting>`;
+  const gs={rows:g,h:gh,cols:[18,18,10,10,10,10,10,12,12,12,12,12,12,15,15,15,15,15,14],merges:gmg,titles:null,rtl:1,fit:1,cf:gcf};
   const bin=logoBytes();
   const wbk=xWorkbook([main,gs],[MS,GS],bin);
   const nm="Inventory_Report_"+(locs.length===1?"Location":"All_Locations")+"_"+day()+".xlsx";
@@ -551,34 +820,78 @@ const day=()=>new Date().toISOString().slice(0,10);
 function dl(wb,name){try{XLSX.writeFile(wb,name.replace(/[\\/:*?"<>|]/g,"_"))}catch(e){toast("فشل التصدير")}}
 
 /* ---------- data ---------- */
-const SYN={loc:["الموقع","موقع","المشروع","مشروع","project","اسم المشروع","المخزن","مخزن","location","loc","site","warehouse","store"],code:["الكود","كود البند","كود الصنف","كود","رقم البند","رقم الصنف","كود المادة","رقم المادة","item code","item","code","sku","part","part no","material"],name:["البند","الصنف","المادة","اسم المادة","اسم البند","اسم الصنف","البيان","الوصف","وصف البند","الاسم","name","description","desc","item name"],cat:["التصنيف","تصنيف","الفئة","فئة","النوع","category","cat","class"],unit:["الوحدة","وحدة","unit","uom"],book:["الرصيد الدفتري","الكمية الفعلية","الرصيد الفعلي","الكمية الدفترية","الرصيد","رصيد دفتري","الكمية","الكميه","رصيد","book","balance","qty","quantity","stock"],barcode:["الباركود","باركود","barcode","bar code"]};
+const SYN={loc:["الموقع","موقع","المشروع","مشروع","project","اسم المشروع","المخزن","مخزن","location","loc","site","warehouse","store"],code:["الكود","كود البند","كود الصنف","كود","رقم البند","رقم الصنف","كود المادة","رقم المادة","item code","item","code","sku","part","part no","material"],name:["البند","الصنف","المادة","اسم المادة","اسم البند","اسم الصنف","البيان","الوصف","وصف البند","الاسم","name","description","desc","item name"],cat:["التصنيف","تصنيف","الفئة","فئة","النوع","category","cat","class"],unit:["الوحدة","وحدة","unit","uom"],book:["الرصيد الدفتري","الكمية الفعلية","الرصيد الفعلي","الكمية الدفترية","الرصيد","رصيد دفتري","الكمية","الكميه","رصيد","book","balance","qty","quantity","stock"],barcode:["الباركود","باركود","barcode","bar code"],price:["سعر الوحدة","سعر الوحده","سعر","السعر","سعر البند","سعر الصنف","سعر الفرد","unit price","unitprice","price","rate"]};
 function mapHeaders(hs){const m={};const hn=hs.map(h=>norm(h).toLowerCase().replace(/\s+/g," "));
   for(const k in SYN){for(const s of SYN[k]){const i=hn.indexOf(s.toUpperCase().toLowerCase());if(i>=0&&!Object.values(m).includes(i)){m[k]=i;break}}}return m}
 let pending=null;
 function vData(){
   $("#app").innerHTML=`<div class="card"><h2>استيراد الرصيد الدفتري (Excel)</h2>
-   <p class="mut">الأعمدة المطلوبة: الكود، البند، التصنيف، الوحدة، الكمية (الرصيد الدفتري): الكود والكمية هما المطلوبان فقط. عمود المشروع/الموقع اختياري: لو مش موجود بيتسمّى المشروع باسم الشيت. ممكن تختار أكتر من ملف مرة واحدة.</p>
-   <input type="file" id="xf" accept=".xlsx,.xls,.csv" multiple>
+   <details><summary>إزاي أجهّز ملف الإكسل؟</summary><p class="mut">الأعمدة المطلوبة: الكود، البند، التصنيف، الوحدة، الكمية (الرصيد الدفتري): الكود والكمية هما المطلوبان فقط. عمود المشروع/الموقع اختياري: لو مش موجود بيتسمّى المشروع باسم الشيت. ممكن تختار أكتر من ملف مرة واحدة. لو فيه عمود «سعر الوحدة» أو «السعر» بيتقري تلقائي.</p></details>
+   <button class="b" id="xfb" type="button" style="width:100%;min-height:44px">اختار ملف الإكسل</button>
+   <input type="file" id="xf" accept=".xlsx,.xls,.csv" multiple class="hide">
+   <div id="xfn" class="mut" style="margin-top:6px">مفيش ملف مختار</div>
    <div id="prev"></div>
    <div style="margin-top:8px"><button class="b sec" id="tpl">تحميل نموذج Excel</button></div></div>
-  <div class="card"><h2>تصدير البيانات</h2><div class="row"><button class="b" id="e1">سجل المسح Excel</button><button class="b sec" id="e2">الأرصدة الدفترية Excel</button></div>
-   <div class="row" style="margin-top:8px"><button class="b sec" id="e3">نسخة احتياطية (JSON)</button><label class="b sec" style="margin:0;text-align:center;color:var(--link)">استعادة نسخة<input type="file" id="bk" accept=".json" class="hide"></label></div></div>
-  <div class="card"><h2>المظهر</h2><select id="thm"><option value="auto">تلقائي (حسب الموبايل)</option><option value="light">فاتح</option><option value="dark">داكن (Dark mode)</option></select></div>
-  <div id="synccard"></div>
+  <div class="card"><h2>النسخة الاحتياطية</h2>
+   <details><summary>إيه اللي بيتحفظ في النسخة؟</summary><p class="mut">ملف واحد فيه كل حاجة عندك: البنود والأرصدة، عمليات الجرد، المهام، الإعدادات، والمهام المحذوفة. نزّله واحتفظ بيه (على التليفون أو على الإيميل) وارجعله في أي وقت.</p></details>
+   <div class="row"><button class="b" id="e3">تنزيل نسخة احتياطية</button><button class="b sec" id="bkp">استعادة من ملف</button></div>
+   <input type="file" id="bk" accept=".json,application/json" class="hide">
+   <div id="bkprev"></div>
+   <details><summary>الاستعادة بتعمل إيه؟</summary><p class="mut">الاستعادة بتوريك اللي في الملف الأول (البنود والمواقع وتاريخ النسخة) وتسألك قبل ما تكتب أي حاجة. تقدر تدمج مع اللي عندك، أو تستبدل كل حاجة. الاستعادة بتغيّر بيانات الجهاز ده؛ لو المزامنة شغالة، اللي على السيرفر بينزل تاني بعدها.</p></details></div>
+  <div class="card"><h2>تصدير البيانات</h2><div class="row"><button class="b" id="e1">سجل المسح Excel</button><button class="b sec" id="e2">الأرصدة الدفترية Excel</button></div></div>
+  <div class="card"><h2>المظهر</h2><select id="thm"><option value="auto">تلقائي (حسب الموبايل)</option><option value="light">فاتح</option><option value="dark">داكن</option></select></div>
   <div class="card"><h2>اسم العدّاد (الجهاز ده)</h2><input id="cn" placeholder="مثال: أحمد" value="${esc((S.settings&&S.settings.counter)||"")}"><p class="mut">بيتسجّل مع كل مسح علشان التقرير يبيّن مين عدّ إيه.</p></div>
-  <div class="card"><h2>دمج جرد من جهاز تاني</h2><p class="mut">اختار ملف النسخة الاحتياطية (JSON) من تليفون زميلك. بيتضاف اللي مش موجود عندك بس، ومفيش حاجة بتتمسح أو تتغير. لو دمجت نفس الملف تاني مفيش أي تغيير.</p>
+  <div class="card"><h2>دمج جرد من جهاز تاني</h2><details><summary>الدمج بيشتغل إزاي؟</summary><p class="mut">اختار ملف النسخة الاحتياطية من تليفون زميلك. بيتضاف اللي مش موجود عندك بس، ومفيش حاجة بتتمسح أو تتغير. لو دمجت نفس الملف تاني مفيش أي تغيير.</p></details>
    <label class="b" style="margin:0;text-align:center">دمج ملف جرد<input type="file" id="mg" accept=".json" multiple class="hide"></label><div id="mgres" style="margin-top:8px"></div></div>
-  <div class="card"><h2>مسح البيانات</h2><div class="row"><button class="b red" id="c1">مسح عمليات الجرد فقط</button><button class="b red" id="c2">مسح كل شيء</button></div></div>`;
-  $("#xf").onchange=readXl;$("#tpl").onclick=tpl;$("#e1").onclick=expCounts;$("#e2").onclick=expBook;$("#e3").onclick=expJson;$("#bk").onchange=impJson;$("#thm").value=(S.settings&&S.settings.theme)||"auto";$("#thm").onchange=e=>{S.settings=S.settings||{};S.settings.theme=e.target.value;save();applyTheme()};syncCard();$("#mg").onchange=mergeJson;$("#cn").onchange=e=>{S.settings=S.settings||{};S.settings.counter=e.target.value.trim();save();toast("تم الحفظ")};
+  <div class="card"><h2>مسح البيانات</h2><div class="row"><button class="b red" id="c1">مسح عمليات الجرد فقط</button><button class="b red" id="c2">مسح كل شيء</button></div></div>
+  <details><summary>إعدادات متقدمة (للمسؤول)</summary><div id="synccard"></div>
+  <div class="mut" style="text-align:center;font-size:9pt;margin-top:10px">الإصدار ${APP_VER}</div></details>`;
+  $("#xfb").onclick=()=>$("#xf").click();$("#xf").onchange=readXl;$("#tpl").onclick=tpl;$("#e1").onclick=expCounts;$("#e2").onclick=expBook;$("#e3").onclick=expJson;$("#bk").onchange=readBk;$("#bkp").onclick=()=>$("#bk").click();$("#thm").value=(S.settings&&S.settings.theme)||"auto";$("#thm").onchange=e=>{S.settings=S.settings||{};S.settings.theme=e.target.value;save();applyTheme()};syncCard();$("#mg").onchange=mergeJson;$("#cn").onchange=e=>{S.settings=S.settings||{};S.settings.counter=e.target.value.trim();save();toast("تم الحفظ")};
   const cf=(id,fn)=>{$(id).onclick=function(){if(this.dataset.c!=="1"){this.dataset.c="1";this.textContent="اضغط مرة أخرى للتأكيد";return}fn()}};
   cf("#c1",()=>{S.counts=[];S.tasks.forEach(t=>t.status="new");save();toast("تم");vData()});
   cf("#c2",()=>{invItems();S={items:[],counts:[],tasks:[],bin:[],settings:S.settings,activeTask:null,sync:S.sync};save();toast("تم");vData()});
 }
 async function readXl(e){
+  try{await readXlInner(e)}
+  catch(er){const pv=$("#prev");if(pv)pv.innerHTML=`<p style="color:var(--bad)">تعذر قراءة الملف — اتأكد إنه ملف إكسل سليم.</p>`;try{toast("تعذر قراءة الملف")}catch(_t){}}}
+async function readXlInner(e){
   const files=[...e.target.files];if(!files.length)return;
+  const fnBox=$("#xfn");if(fnBox)fnBox.textContent=files.length===1?"الملف المختار: "+files[0].name:"اتختار "+files.length+" ملفات: "+files.map(f=>f.name).join("، ");
   const items=[];let skipped=0,dup=0,sheets=0,noloc=0;const bad=[];const idx=new Map();
-  try{for(const f of files){const wb=XLSX.read(await f.arrayBuffer(),{type:"array"});
-    for(const sn of wb.SheetNames){const a=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:""});
+  let badFiles=0,rowsSeen=0,tooBig=0;
+  const MAXBYTES=20*1024*1024;
+  try{for(const f of files){
+    /* 1) read the bytes first — no spreadsheet library touches the file before the checks */
+    let buf=null;
+    try{buf=await f.arrayBuffer()}catch(_e){buf=null}
+    if(!buf||buf.byteLength<4){badFiles++;continue}
+    /* 5) size cap */
+    if(buf.byteLength>MAXBYTES){tooBig++;continue}
+    const u=new Uint8Array(buf);
+    const ext=String(f.name||"").split(".").pop().toLowerCase();
+    const isCsv=ext==="csv"||ext==="txt";
+    /* 2) signature: xlsx is PK\x03\x04, xls is D0 CF 11 E0 */
+    const isXlsx=u[0]===0x50&&u[1]===0x4B&&u[2]===0x03&&u[3]===0x04;
+    const isXls=u[0]===0xD0&&u[1]===0xCF&&u[2]===0x11&&u[3]===0xE0;
+    /* 3) not a spreadsheet: stop here, the reader is never called */
+    if(!isCsv&&!isXlsx&&!isXls){badFiles++;continue}
+    /* 3b) an xlsx is a zip: it must carry its end-of-central-directory record in the last 65557 bytes */
+    if(isXlsx){
+      const tail=u.subarray(Math.max(0,u.length-65557));let eocd=false;
+      for(let i=tail.length-22;i>=0;i--){if(tail[i]===0x50&&tail[i+1]===0x4B&&tail[i+2]===0x05&&tail[i+3]===0x06){eocd=true;break}}
+      if(!eocd){badFiles++;continue}
+    }
+    /* 4) only now parse, and any failure becomes the same message */
+    let wb=null;
+    try{
+      if(isCsv){let txt="";try{txt=new TextDecoder("utf-8").decode(u)}catch(_d){txt=""}
+        if(txt.charCodeAt(0)===0xFEFF)txt=txt.slice(1);
+        wb=XLSX.read(txt,{type:"string",raw:false})}
+      else wb=XLSX.read(buf,{type:"array"})
+    }catch(_e){wb=null}
+    if(!wb||!wb.SheetNames||!wb.SheetNames.length){badFiles++;continue}
+    for(const sn of wb.SheetNames){const a=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:""});rowsSeen+=a.length;
+      if(!a.length)continue;
       const hi=a.findIndex(r=>{const m=mapHeaders(r);return m.code!==undefined&&m.book!==undefined});
       if(hi<0){bad.push(f.name+" / "+sn);continue}
       sheets++;const m=mapHeaders(a[hi]);
@@ -586,43 +899,108 @@ async function readXl(e){
       if(m.loc===undefined)noloc++;
       for(const r of a.slice(hi+1)){const code=String(r[m.code]).trim();if(!code){skipped++;continue}
         const L=(m.loc!==undefined&&String(r[m.loc]).trim())||dflt||"بدون موقع";const k=L+"|"+norm(code);
-        const rec={loc:L,code,name:m.name!==undefined?String(r[m.name]).trim():"",cat:m.cat!==undefined?String(r[m.cat]).trim():"",unit:m.unit!==undefined?String(r[m.unit]).trim():"",book:num(r[m.book]),barcode:m.barcode!==undefined?String(r[m.barcode]).trim():""};
+        let price=null;if(m.price!==undefined){const pv=String(r[m.price]==null?"":r[m.price]).trim();if(pv){const q=qn(pv);if(isFinite(q)&&q>0)price=q}}
+        const rec={loc:L,code,name:m.name!==undefined?String(r[m.name]).trim():"",cat:m.cat!==undefined?String(r[m.cat]).trim():"",unit:m.unit!==undefined?String(r[m.unit]).trim():"",book:num(r[m.book]),barcode:m.barcode!==undefined?String(r[m.barcode]).trim():"",price:price};
         if(idx.has(k)){dup++;idx.get(k).book+=rec.book;continue}idx.set(k,rec);items.push(rec)}}}
-    if(!items.length){$("#prev").innerHTML=`<p style="color:var(--bad)">لم أجد أعمدة "كود البند" و"الرصيد الدفتري/الكمية" في الملف. راجع العناوين أو حمّل النموذج.</p>`;return}
+    if(!items.length){
+      let msg;
+      if(tooBig&&sheets===0)msg="الملف أكبر من 20 ميجا — قسّمه أو احفظه بحجم أصغر وحاول تاني.";
+      else if(sheets>0)msg="الملف مفيهوش أصناف — العناوين تمام بس مفيش صفوف تحتها.";
+      else if(badFiles===files.length||rowsSeen===0)msg="تعذر قراءة الملف — اتأكد إنه ملف إكسل سليم.";
+      else msg=`لم أجد أعمدة "كود البند" و"الرصيد الدفتري/الكمية" في الملف. راجع العناوين أو حمّل النموذج.`;
+      $("#prev").innerHTML=`<p style="color:var(--bad)">${msg}</p>`;return}
     pending=items;const cnt={};items.forEach(i=>cnt[i.loc]=(cnt[i.loc]||0)+1);
     $("#prev").innerHTML=`<div class="res ok" style="margin-top:8px"><b>${items.length}</b> بند في <b>${Object.keys(cnt).length}</b> موقع/مشروع (${sheets} شيت)
     <div class="mut">${Object.entries(cnt).map(([l,n])=>esc(l)+": "+n).join(" - ")}</div>
-    ${dup?`<div class="mut">تم جمع ${dup} صف مكرر لنفس البند في نفس الموقع</div>`:""}${skipped?`<div class="mut">تجاهل ${skipped} صف بدون كود</div>`:""}${bad.length?`<div style="color:var(--warn)">شيتات تجاهلتها (بدون أعمدة الكود والكمية): ${esc(bad.join("، "))}</div>`:""}${noloc?`<div class="mut">الشيتات اللي مفيهاش عمود مشروع/موقع اتسمّت باسم الشيت (أو اسم الملف)</div>`:""}
+    ${dup?`<div class="mut">تم جمع ${dup} صف مكرر لنفس البند في نفس الموقع</div>`:""}${items.filter(i=>i.price>0).length?`<div class="mut">فيه سعر لـ ${items.filter(i=>i.price>0).length} بند، وهيتنقل للبنود في التطبيق</div>`:""}${skipped?`<div class="mut">تجاهل ${skipped} صف بدون كود</div>`:""}${bad.length?`<div style="color:var(--warn)">شيتات تجاهلتها (بدون أعمدة الكود والكمية): ${esc(bad.join("، "))}</div>`:""}${noloc?`<div class="mut">الشيتات اللي مفيهاش عمود مشروع/موقع اتسمّت باسم الشيت (أو اسم الملف)</div>`:""}
     <div class="row" style="margin-top:8px"><button class="b grn" id="rep">استبدال الأرصدة الحالية</button><button class="b" id="mrg">دمج مع الحالية</button></div></div>`;
     $("#rep").onclick=()=>applyImp(true);$("#mrg").onclick=()=>applyImp(false);
   }catch(er){$("#prev").innerHTML=`<p style="color:var(--bad)">تعذر قراءة الملف</p>`}
 }
 function applyImp(replace){
   const _before=S.items.slice();
+  const oldP=new Map();_before.forEach(x=>{if(x.price>0)oldP.set(x.loc+"|"+norm(x.code),+x.price)});
   invItems();if(replace)S.items=pending;else{{const pos=new Map();S.items.forEach((x,k)=>pos.set(x.loc+"|"+norm(x.code),k));pending.forEach(p=>{const k=p.loc+"|"+norm(p.code);if(pos.has(k))S.items[pos.get(k)]=p;else{pos.set(k,S.items.length);S.items.push(p)}})}}
+  S.items.forEach(it=>{if(!(it.price>0)){const pp=oldP.get(it.loc+"|"+norm(it.code));if(pp)it.price=pp}});
   const n=pending.length;pending=null;save();syncItemsDiff(_before,S.items);toast("تم استيراد "+n+" بند");vData();
 }
-function tpl(){const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet([{"الموقع":"مشروع 1","الكود":"1001","البند":"حديد تسليح 12مم","التصنيف":"حديد","الوحدة":"طن","الكمية":25},{"الموقع":"مشروع 1","الكود":"1002","البند":"أسمنت","التصنيف":"مواد بناء","الوحدة":"كيس","الكمية":400}]),"الأرصدة");dl(wb,"Book_Balance_Template.xlsx")}
+function tpl(){const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet([{"الموقع":"مشروع 1","الكود":"1001","البند":"حديد تسليح 12مم","التصنيف":"حديد","الوحدة":"طن","الكمية":25,"سعر الوحدة":12.5},{"الموقع":"مشروع 1","الكود":"1002","البند":"أسمنت","التصنيف":"مواد بناء","الوحدة":"كيس","الكمية":400,"سعر الوحدة":4.25}]),"الأرصدة");dl(wb,"Book_Balance_Template.xlsx")}
 function expCounts(){const wb=XLSX.utils.book_new();const tn=Object.fromEntries(S.tasks.map(t=>[t.id,t.name]));
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(S.counts.map(c=>({"المهمة":tn[c.taskId]||"","الموقع":c.loc,"كود البند":c.code,"اسم البند":c.name||"","التصنيف":((S.items.find(i=>i.loc===c.loc&&norm(i.code)===norm(c.code))||{}).cat)||"","الكمية":c.qty,"العدّاد":c.by||"","الوقت":new Date(c.ts).toLocaleString("en-GB")}))),"سجل المسح");dl(wb,"Scan_Log_"+day()+".xlsx")}
-function expBook(){const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(S.items.map(i=>({"الموقع":i.loc,"كود البند":i.code,"اسم البند":i.name,"التصنيف":i.cat||"","الوحدة":i.unit,"الرصيد الدفتري":i.book,"الباركود":i.barcode||""}))),"الأرصدة");dl(wb,"Book_Balances_"+day()+".xlsx")}
-function expJson(){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(Object.assign({},S,{sync:undefined}))],{type:"application/json"}));a.download="inventory_backup.json";document.body.appendChild(a);a.click();a.remove()}
-async function mergeJson(e){
+function expBook(){const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(S.items.map(i=>({"الموقع":i.loc,"كود البند":i.code,"اسم البند":i.name,"التصنيف":i.cat||"","الوحدة":i.unit,"الرصيد الدفتري":i.book,"سعر الوحدة":i.price>0?i.price:"","الباركود":i.barcode||""}))),"الأرصدة");dl(wb,"Book_Balances_"+day()+".xlsx")}
+function bkData(){const d=new Date();
+ return{app:"shorouk-inventory",ver:APP_VER,exportedAt:d.toISOString(),
+  meta:{items:S.items.length,counts:S.counts.length,tasks:S.tasks.length,sites:locations().length,counter:me(),exportedLocal:d.toLocaleString("en-GB")},
+  items:S.items,counts:S.counts,tasks:S.tasks,bin:S.bin,settings:S.settings,activeTask:S.activeTask}}
+function expJson(){const d=new Date(),p2=n=>String(n).padStart(2,"0");
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(bkData())],{type:"application/json"}));
+ a.download="inventory_backup_"+d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate())+"_"+p2(d.getHours())+p2(d.getMinutes())+".json";
+ document.body.appendChild(a);a.click();a.remove();toast("اتنزلت النسخة الاحتياطية")}
+function devNewest(){let t=0;S.counts.forEach(c=>{if((c.ts||0)>t)t=c.ts||0});S.tasks.forEach(x=>{if((x.created||0)>t)t=x.created||0});(S.bin||[]).forEach(x=>{if((x.ts||0)>t)t=x.ts||0});return t}
+function mergeInto(j,label){
   const _before=S.items.slice();
+  let addC=0,skipC=0,addT=0,addI=0;
+  const tmap={};
+  (Array.isArray(j.tasks)?j.tasks:[]).forEach(t=>{if(!t||!t.id)return;let l=S.tasks.find(x=>x.id===t.id);if(!l)l=S.tasks.find(x=>x.loc===t.loc&&norm(x.name)===norm(t.name));if(!l){l=Object.assign({},t);S.tasks.push(l);addT++}tmap[t.id]=l.id});
+  const have=new Set(S.counts.map(c=>c.id));
+  (Array.isArray(j.counts)?j.counts:[]).forEach(c=>{if(!c||!c.id||have.has(c.id)){skipC++;return}have.add(c.id);const n=Object.assign({},c);n.taskId=tmap[c.taskId]||c.taskId;if(!n.by)n.by=label;S.counts.push(n);addC++});
+  {const ks=new Set(S.items.map(x=>x.loc+"|"+norm(x.code)));(Array.isArray(j.items)?j.items:[]).forEach(i=>{if(!i||!i.loc)return;const k=i.loc+"|"+norm(i.code);if(!ks.has(k)){ks.add(k);S.items.push(Object.assign({},i));addI++}})}
+  invItems();save();syncItemsDiff(_before,S.items);
+  return{addC,skipC,addT,addI}}
+async function mergeJson(e){
   const out=$("#mgres");const files=[...e.target.files];if(!files.length)return;
-  let addC=0,skipC=0,addT=0,addI=0,bad=0;const names=[];
+  let addC=0,skipC=0,addT=0,addI=0,bad=0;
   for(const f of files){let j;try{j=JSON.parse(await f.text());if(!Array.isArray(j.counts)||!Array.isArray(j.tasks))throw 0}catch(er){bad++;continue}
-    const label=(j.settings&&j.settings.counter)||"";const fb=label||("ملف "+f.name.replace(/\.json$/i,""));
-    const tmap={};
-    j.tasks.forEach(t=>{let l=S.tasks.find(x=>x.id===t.id);if(!l)l=S.tasks.find(x=>x.loc===t.loc&&norm(x.name)===norm(t.name));if(!l){l=Object.assign({},t);S.tasks.push(l);addT++}tmap[t.id]=l.id});
-    const have=new Set(S.counts.map(c=>c.id));
-    j.counts.forEach(c=>{if(!c||!c.id||have.has(c.id)){skipC++;return}have.add(c.id);const n=Object.assign({},c);n.taskId=tmap[c.taskId]||c.taskId;if(!n.by)n.by=fb;S.counts.push(n);addC++});
-    {const ks=new Set(S.items.map(x=>x.loc+"|"+norm(x.code)));(Array.isArray(j.items)?j.items:[]).forEach(i=>{const k=i.loc+"|"+norm(i.code);if(!ks.has(k)){ks.add(k);S.items.push(i);addI++}})}invItems();
-    names.push(label||f.name)}
-  save();syncItemsDiff(_before,S.items);
+    const label=(j.settings&&j.settings.counter)||"";
+    const r=mergeInto(j,label||("ملف "+f.name.replace(/\.json$/i,"")));addC+=r.addC;skipC+=r.skipC;addT+=r.addT;addI+=r.addI}
   out.innerHTML=`<div class="card okbox">تم الدمج: <b>${addC}</b> مسح جديد، <b>${skipC}</b> كان موجود (اتخطّى)، ${addT} مهمة جديدة${addI?"، "+addI+" بند دفتري جديد":""}${bad?`، <span style="color:var(--bad)">${bad} ملف غير صالح</span>`:""}</div>`;
   e.target.value=""}
-async function impJson(e){const f=e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());if(!Array.isArray(j.items)||!Array.isArray(j.counts))throw 0;const keepSync=S.sync,keepCnt=(S.settings||{}).counter||"";S=Object.assign({items:[],counts:[],tasks:[],bin:[],settings:{auto:false},activeTask:null},j);S.bin=S.bin||[];invItems();S.sync=keepSync;S.sync.cursor=0;S.sync.cT=0;S.sync.cI=0;S.sync.needTasks=true;S.sync.needItems=true;S.sync.out={};S.sync.outbox={};S.settings=Object.assign({},S.settings,{counter:keepCnt});save();toast("تمت الاستعادة");vData()}catch(er){toast("ملف غير صالح")}}
+let bkPend=null;
+async function readBk(e){
+  const f=e.target.files[0];const out=$("#bkprev");e.target.value="";bkPend=null;
+  if(!f||!out)return;out.innerHTML=`<div class="mut">جاري قراءة الملف...</div>`;
+  let j;try{j=JSON.parse(await f.text())}catch(er){out.innerHTML=`<div class="res bad">الملف ده مش نسخة احتياطية صالحة.</div>`;return}
+  if(!j||!Array.isArray(j.items)||!Array.isArray(j.counts)){out.innerHTML=`<div class="res bad">الملف مافيهوش بيانات جرد.</div>`;return}
+  const items=j.items.filter(x=>x&&x.loc),counts=j.counts.filter(x=>x&&x.id);
+  const tasks=Array.isArray(j.tasks)?j.tasks.filter(x=>x&&x.id):[],bin=Array.isArray(j.bin)?j.bin:[];
+  const sites=new Set();items.forEach(i=>sites.add(String(i.loc)));tasks.forEach(t=>{if(t.loc)sites.add(String(t.loc))});
+  let at=0;if(j.exportedAt){const t=Date.parse(j.exportedAt);if(isFinite(t))at=t}
+  const dev=devNewest(),newer=at?S.counts.filter(c=>(c.ts||0)>at).length:0,old=!!(at&&dev>at);
+  const cnt=(j.meta&&j.meta.counter)||(j.settings&&j.settings.counter)||"";
+  bkPend={j,items,counts,tasks,bin,at,old,newer};
+  const ds=at?new Date(at).toLocaleString("en-GB"):"",devS=dev?new Date(dev).toLocaleString("en-GB"):"";
+  out.innerHTML=`<div class="res ${old?"warnbox":"ok"}" style="margin-top:8px">
+   <b>اللي في الملف:</b>
+   <div class="grid" style="margin-top:6px">
+    <div class="stat"><b>${fmt(items.length)}</b><span>بند</span></div>
+    <div class="stat"><b>${fmt(counts.length)}</b><span>عملية جرد</span></div>
+    <div class="stat"><b>${fmt(sites.size)}</b><span>موقع</span></div>
+    <div class="stat"><b>${fmt(tasks.length)}</b><span>مهمة</span></div></div>
+   <div class="mut" style="margin-top:6px">تاريخ النسخة: <b>${ds||"غير معروف (ملف قديم)"}</b>${cnt?` — اتعملت على جهاز: <b>${esc(cnt)}</b>`:""}</div>
+   ${old?`<div style="color:var(--warn);margin-top:6px">⚠ النسخة دي أقدم من اللي على الجهاز (أحدث بيانات على الجهاز: <b>${devS}</b>)${newer?`، وفيه <b>${fmt(newer)}</b> عملية جرد على الجهاز أحدث من النسخة`:""}. لو اخترت «استبدال»، البيانات الأحدث دي هتتشال.</div>`:""}
+   ${!at?`<div style="color:var(--warn);margin-top:6px">⚠ الملف مش فيه تاريخ، فمش ممكن أقول إذا كان أقدم من بيانات الجهاز ولا لأ.</div>`:""}
+   <div class="row" style="margin-top:8px"><button class="b grn" id="bkm">دمج مع اللي عندي</button><button class="b red" id="bkr">استبدال كل البيانات</button><button class="b sec" id="bkc">إلغاء</button></div>
+   <div class="mut" style="margin-top:6px">«دمج» بيضيف اللي مش موجود عندك بس ومش بيمسح حاجة. «استبدال» بيمسح كل اللي على الجهاز ويحط اللي في الملف بعد ما تأكد.</div></div>`;
+  $("#bkm").onclick=()=>bkApply("merge");$("#bkr").onclick=()=>bkApply("replace");
+  $("#bkc").onclick=()=>{bkPend=null;out.innerHTML=""};
+}
+function bkApply(mode){
+  if(!bkPend)return;const {j,items,counts,tasks,bin}=bkPend;
+  const label=(j.meta&&j.meta.counter)||(j.settings&&j.settings.counter)||"نسخة احتياطية";
+  if(mode==="merge"){const r=mergeInto({items:items,counts:counts,tasks:tasks,bin:bin},label);bkPend=null;
+    $("#bkprev").innerHTML=`<div class="card okbox">تم الدمج: <b>${r.addC}</b> عملية جرد جديدة، <b>${r.skipC}</b> كانت موجودة (اتخطّت)، ${r.addT} مهمة جديدة${r.addI?"، "+r.addI+" بند دفتري جديد":""}. مفيش حاجة اتشالت.</div>`;
+    toast("تم الدمج");return}
+  const warn=bkPend.old?("⚠ النسخة دي أقدم من بيانات الجهاز"+(bkPend.newer?" وفيه "+bkPend.newer+" عملية جرد أحدث هتتشال":"")+".\n\n"):"";
+  if(!confirm(warn+"هتتشال كل البيانات اللي على الجهاز ("+S.items.length+" بند، "+S.counts.length+" عملية جرد) وتتحط اللي في النسخة. متأكد؟"))return;
+  const keepSync=S.sync;const keepRev=Array.isArray(S.reveals)?S.reveals:[];
+  const keepCnt=((S.settings||{}).counter||"").trim()||((j.settings||{}).counter||"");
+  S={items:items.slice(),counts:counts.slice(),tasks:tasks.slice(),bin:bin.slice(),settings:Object.assign({auto:false},j.settings||{}),activeTask:j.activeTask||null};
+  if(S.activeTask&&!S.tasks.some(t=>t.id===S.activeTask))S.activeTask=null;
+  S.sync=keepSync||{on:false,code:"",joined:false,uid:"",cursor:0,out:{},outbox:{}};
+  S.sync.cursor=0;S.sync.cT=0;S.sync.cI=0;S.sync.needTasks=true;S.sync.needItems=true;S.sync.out={};S.sync.outbox={};
+  S.settings.counter=keepCnt;S.reveals=keepRev;
+  invItems();bkPend=null;save();applyTheme();toast("تمت الاستعادة");vData();
+}
 
 if(location.protocol.startsWith("http"))["manifest|manifest.json","icon|favicon.png","apple-touch-icon|apple-touch-icon.png"].forEach(x=>{const[a,b]=x.split("|");const l=document.createElement("link");l.rel=a;l.href=b;document.head.appendChild(l)});
 document.documentElement.style.setProperty("--h",document.querySelector("header").offsetHeight+"px");
@@ -634,6 +1012,14 @@ function applyTheme(){const m=(S.settings&&S.settings.theme)||"auto";const dark=
 if(mq&&mq.addEventListener)mq.addEventListener("change",applyTheme);
 /* ---------- live sync (Firebase) ---------- */
 const me=()=>((S.settings&&S.settings.counter)||"").trim();
+const showBook=()=>!!(S.settings&&S.settings.showBook);
+function logReveal(){
+  const at=S.tasks.find(x=>x.id===S.activeTask&&!x.del)||null;
+  const loc=(at&&at.loc)||mLoc||(locations()[0]||"");
+  const t=at||S.tasks.find(x=>x.id===mTask&&!x.del)||taskFor(loc)||null;
+  const arr=Array.isArray(S.reveals)?S.reveals:[];
+  arr.push({by:me()||"",ts:Date.now(),loc:loc,taskId:t?t.id:"",task:t?t.name:"كل المهام",kind:"reveal"});
+  S.reveals=arr.slice(-1000)}
 function othersFor(loc,code){const c=norm(code),m=new Map();S.counts.forEach(x=>{if(x.loc!==loc||norm(x.code)!==c||!x.by||x.by===me())return;const o=m.get(x.by)||{by:x.by,qty:0,ts:0};o.qty+=x.qty;o.ts=Math.max(o.ts,x.ts||0);m.set(x.by,o)});return [...m.values()]}
 function refreshOthers(){const el=$("#others");if(!el)return;const t=S.tasks.find(x=>x.id===S.activeTask);if(!t||!(S.sync&&S.sync.on)){el.innerHTML="";return}
   const rows=report(t.loc,null).filter(r=>r.by&&Object.keys(r.by).some(k=>k!==me()&&k!=="-"));
@@ -643,25 +1029,25 @@ const NEED=["init","auth","uid","join","write","query","probe"];
 function fbMiss(){if(!window.FB)return"FB";for(const k of NEED){if(typeof window.FB[k]!=="function")return k}return""}
 function isOld(e){return !!(e&&/is not a function|is not defined/.test(String(e.message||"")))}
 const OLDMSG="ملفات المزامنة على الجهاز قديمة (نسخة قديمة من fb.js). اعمل تحديث للصفحة، ولو الرسالة لسه بتظهر امسح بيانات الموقع من إعدادات المتصفح، وبعدها افتح التطبيق تاني.";
-function pend(){return Object.keys((S.sync&&S.sync.out)||{}).length}
+function pend(){let n=Object.keys((S.sync&&S.sync.out)||{}).length;if(S.sync&&S.sync.on)S.counts.forEach(c=>{if(c.dirty&&!S.sync.out["counts/"+c.id])n++});return n}
 function chip(){const el=$("#syc");if(!el)return;if(!(S.sync&&S.sync.on)){el.classList.add("hide");return}el.classList.remove("hide");
   const p=pend();el.textContent=SY.old?"⚠ حدّث الصفحة":SY.st==="err"?"⚠ خطأ مزامنة":SY.st==="live"?(p?"⏳ "+p+" في الانتظار":"✓ متزامن"):(p?"⏸ غير متصل - "+p:"⏸ غير متصل");
-  const sc=$("#syst");if(sc)sc.innerHTML=esc(SY.err||el.textContent)+`<div class="mut" dir="ltr" style="font-size:12px">sent ${SY.ok} | pending ${p} | received ${SY.got}${SY.lastRx?" @ "+new Date(SY.lastRx).toLocaleTimeString("en-GB"):""} | uid ${esc((SY.uid||"").slice(0,5))}${SY.lastErr?"<br>last error: "+esc(SY.lastErr):""}</div>`}
+  const sc=$("#syst");if(sc)sc.innerHTML=esc(SY.err||el.textContent)+`<div class="mut" style="font-size:12px">اتبعت ${fmt(SY.ok)} | في الانتظار ${fmt(p)} | اتستقبل ${fmt(SY.got)}${SY.lastRx?" — آخر استقبال "+new Date(SY.lastRx).toLocaleTimeString("en-GB"):""}${SY.uid?" | معرّف "+esc((SY.uid||"").slice(0,5)):""}${SY.lastErr?"<br>آخر خطأ: "+esc(SY.lastErr):""}</div>`}
 /* ---- records sent to the server ---- */
 function recData(c){const t=S.tasks.find(x=>x.id===c.taskId);return{code:String(c.code),loc:String(c.loc),task:t?String(t.name):"",name:String(c.name||""),qty:Number(c.qty)||0,by:String(c.by||me()),ts:Number(c.ts)||Date.now(),void:false,man:c.man?1:0}}
 function taskRec(t){return{name:String(t.name||""),loc:String(t.loc||""),status:String(t.status||"new"),created:Number(t.created)||Date.now(),del:!!t.del}}
-function itemRec(i){return{loc:String(i.loc||""),code:String(i.code||""),name:String(i.name||""),cat:String(i.cat||""),unit:String(i.unit||""),book:Number(i.book)||0,barcode:String(i.barcode||""),del:!!i.del}}
+function itemRec(i){return{loc:String(i.loc||""),code:String(i.code||""),name:String(i.name||""),cat:String(i.cat||""),unit:String(i.unit||""),book:Number(i.book)||0,barcode:String(i.barcode||""),price:(i.price>0?Number(i.price):null),del:!!i.del}}
 function h32(s,seed){let h=seed>>>0;for(let k=0;k<s.length;k++){h=((h<<5)+h+s.charCodeAt(k))|0}return(h>>>0).toString(36)}
 function itemId(i){const k=String(i.loc||"")+"|"+norm(String(i.code||""));return"i"+h32(k,5381)+h32(k,2166136261)}
 /* ---- queue ---- */
 function q(coll,id,data){if(!S.sync.on)return;S.sync.out[coll+"/"+id]=data;save()}
-function syncPush(c){if(!S.sync.on||c.rem)return;if(!c.by)c.by=me();c.sy=0;q("counts",c.id,recData(c));flush()}
-function syncVoid(c){if(!S.sync.on||c.rem)return;const d=recData(c);d.void=true;q("counts",c.id,d);flush()}
+function syncPush(c){if(!S.sync.on){c.dirty=1;c.sy=0;save();return}if(!c.by)c.by=me();if(!c.ts)c.ts=Date.now();c.dirty=1;c.rem=0;c.sy=0;q("counts",c.id,recData(c));flush()}
+function syncVoid(c){if(!S.sync.on)return;const d=recData(c);d.void=true;d.ts=Date.now();q("counts",c.id,d);flush()}
 function syncTask(t){if(!S.sync.on)return;t.sy=0;q("tasks",t.id,taskRec(t));flush()}
 function syncItem(i){if(!S.sync.on)return;q("items",itemId(i),itemRec(i));flush()}
 function syncItemsDiff(before,after){if(!S.sync||!S.sync.on)return 0;let n=0;
   const key=x=>x.loc+"|"+norm(String(x.code||""));const bm=new Map((before||[]).map(x=>[key(x),x])),am=new Map((after||[]).map(x=>[key(x),x]));
-  am.forEach((v,k)=>{const o=bm.get(k);if(!o||o.name!==v.name||Number(o.book)!==Number(v.book)||(o.cat||"")!==(v.cat||"")||(o.unit||"")!==(v.unit||"")||(o.barcode||"")!==(v.barcode||"")||o.loc!==v.loc){q("items",itemId(v),itemRec(v));n++}});
+  am.forEach((v,k)=>{const o=bm.get(k);if(!o||o.name!==v.name||Number(o.book)!==Number(v.book)||(o.cat||"")!==(v.cat||"")||(o.unit||"")!==(v.unit||"")||(o.barcode||"")!==(v.barcode||"")||(Number(o.price)||0)!==(Number(v.price)||0)||o.loc!==v.loc){q("items",itemId(v),itemRec(v));n++}});
   bm.forEach((v,k)=>{if(!am.has(k)){q("items",itemId(v),Object.assign(itemRec(v),{del:true}));n++}});
   if(n)flush();return n}
 /* ---- push ---- */
@@ -670,25 +1056,33 @@ function flush(){if(!S.sync.on||!SY.ready||!window.FB)return;
   const groups={};keys.forEach(k=>{const p=k.indexOf("/");const c=k.slice(0,p);(groups[c]=groups[c]||[]).push(k)});
   Object.keys(groups).forEach(coll=>{
     const batch=groups[coll].slice(0,300);if(!batch.length)return;
-    const list=batch.map(k=>({coll:coll,id:k.slice(coll.length+1),data:S.sync.out[k]}));
+    const sent=batch.map(k=>({k:k,data:S.sync.out[k]}));
+    const list=sent.map(x=>({coll:coll,id:x.k.slice(coll.length+1),data:x.data}));
     batch.forEach(k=>SY.inflight.add(k));
-    window.FB.write(list).then(()=>{batch.forEach(k=>{SY.inflight.delete(k);delete S.sync.out[k]});
-      list.forEach(x=>{if(x.coll==="counts"){const c=S.counts.find(y=>y.id===x.id);if(c)c.sy=1}});
-      SY.ok+=batch.length;SY.lastErr="";save();chip()})
+    window.FB.write(list).then(()=>{
+      sent.forEach(x=>{SY.inflight.delete(x.k);if(S.sync.out[x.k]===x.data)delete S.sync.out[x.k]});
+      list.forEach(x=>{if(x.coll!=="counts")return;const c=S.counts.find(y=>y.id===x.id);if(!c)return;
+        if(Number(c.ts||0)<=Number(x.data.ts||0)&&!S.sync.out["counts/"+x.id]){c.sy=1;c.dirty=0;c.sv=Date.now()}});
+      SY.ok+=sent.length;SY.lastErr="";save();chip();flush()})
     .catch(e=>{batch.forEach(k=>SY.inflight.delete(k));const pd=e&&e.code==="permission-denied";
       SY.lastErr=((e&&(e.code||e.message))||"error");if(isOld(e)){SY.old=true;SY.st="err";SY.err=OLDMSG}else if(pd){SY.st="err";SY.err="مرفوض من السيرفر: راجع كود الفريق أو القواعد"}chip()})});
   chip()}
 /* ---- pull ---- */
 function applyCounts(docs){let ch=false;SY.got+=docs.length;SY.lastRx=Date.now();
-  const idm=new Map();S.counts.forEach((x,k)=>idm.set(x.id,k));
   docs.forEach(({id,data:d,ms})=>{if(ms>S.sync.cursor)S.sync.cursor=ms;if(d.uid&&d.uid===SY.uid)return;
-    const i=idm.has(id)?S.counts.findIndex(x=>x.id===id):-1;
-    if(d.void){if(i>=0&&S.counts[i].rem){S.counts.splice(i,1);ch=true}return}
-    if(i>=0){const c=S.counts[i];if(c.rem&&(c.qty!==d.qty||c.by!==d.by||!!c.man!==!!d.man)){c.qty=d.qty;c.by=d.by;c.man=d.man?1:0;c.name=d.name||c.name;ch=true}return}
-    if(idm.has(id))return;idm.set(id,1);
+    const i=S.counts.findIndex(x=>x.id===id);const dt=Number(d.ts)||ms||0;const pk="counts/"+id;
+    if(d.void){if(i<0)return;const c=S.counts[i];
+      if(c.dirty&&Number(c.ts||0)>dt)return;
+      S.counts.splice(i,1);delete S.sync.out[pk];ch=true;return}
+    if(i>=0){const c=S.counts[i];
+      if(c.dirty&&Number(c.ts||0)>=dt)return;
+      if(Number(c.ts||0)===dt&&c.qty===d.qty&&c.by===d.by&&!!c.man===!!d.man){c.rem=1;c.dirty=0;c.sy=1;delete S.sync.out[pk];return}
+      if(c.qty!==d.qty||c.by!==d.by||!!c.man!==!!d.man||(d.name&&c.name!==d.name)){c.qty=Number(d.qty)||0;c.by=d.by||"";c.man=d.man?1:0;if(d.name)c.name=d.name;c.ts=dt;ch=true}
+      c.rem=1;c.dirty=0;c.sy=1;if(S.sync.out[pk])S.sync.out[pk]=recData(c);return}
+    if(S.counts.some(x=>x.id===id))return;
     let t=S.tasks.find(x=>x.loc===d.loc&&norm(x.name)===norm(d.task));
     if(!t){t={id:uid(),name:d.task||"مهمة",loc:d.loc,status:"run",ph:1};S.tasks.push(t)}
-    S.counts.push({id,taskId:t.id,loc:d.loc,code:d.code,name:d.name||"",qty:d.qty,ts:d.ts||ms,by:d.by||"",man:d.man?1:0,rem:1,sy:1});ch=true});
+    S.counts.push({id,taskId:t.id,loc:d.loc,code:d.code,name:d.name||"",qty:Number(d.qty)||0,ts:dt,by:d.by||"",man:d.man?1:0,rem:1,sy:1,dirty:0});ch=true});
   if(ch){save();if(tab==="scan"||tab==="data")refreshOthers();else if(!typing())render()}chip()}
 function typing(){const a=document.activeElement;return!!(a&&(a.tagName==="INPUT"||a.tagName==="TEXTAREA"||a.tagName==="SELECT"))}
 function applyTasks(docs){let ch=false;SY.got+=docs.length;SY.lastRx=Date.now();
@@ -704,7 +1098,7 @@ function applyItems(docs){let ch=false;SY.got+=docs.length;SY.lastRx=Date.now();
   docs.forEach(({id,data:d,ms})=>{if(ms>(S.sync.cI||0))S.sync.cI=ms;SY.seenI.add(id);if(d.uid&&d.uid===SY.uid)return;
     const pos=S.items.findIndex(x=>itemId(x)===id);
     if(d.del){if(pos>=0){S.items.splice(pos,1);ch=true}return}
-    const rec={loc:d.loc||"",code:d.code||"",name:d.name||"",cat:d.cat||"",unit:d.unit||"",book:Number(d.book)||0,barcode:d.barcode||"",sv:ms};
+    const rec={loc:d.loc||"",code:d.code||"",name:d.name||"",cat:d.cat||"",unit:d.unit||"",book:Number(d.book)||0,barcode:d.barcode||"",price:(d.price>0?Number(d.price):null),sv:ms};
     if(pos>=0){if((S.items[pos].sv||0)>=ms)return;S.items[pos]=rec;ch=true}else{S.items.push(rec);ch=true}});
   if(ch){invItems();save();if(!typing())render();chip()}}
 async function pullPages(coll,ck,apply){let g=0;while(g++<12){const docs=await window.FB.query(coll,S.sync[ck]||0,300);if(!docs.length)break;apply(docs);if(docs.length<300)break}}
@@ -749,7 +1143,7 @@ function syncStop(){S.sync.on=false;stopPoll();SY.ready=false;save();chip()}
 function uploadMine(){if(fbMiss()){toast("حدّث الصفحة الأول (ملفات المزامنة قديمة)");return}if(!S.sync.on){toast("شغّل المزامنة الأول");return}
   const n=seedMissing();toast(n?("تم تجهيز "+n+" حاجة للرفع"):"كل حاجة مرفوعة بالفعل")}
 async function testConn(){const el=$("#stestres");if(el)el.innerHTML=`<div class="mut">جاري الاختبار...</div>`;
-  if(!window.FB||!window.FB_CONFIG){if(el)el.innerHTML=`<div class="res bad">المزامنة مش محمّلة (لازم تفتح التطبيق من لينك https)</div>`;return}
+  if(!window.FB||!window.FB_CONFIG){if(el)el.innerHTML=`<div class="res bad">المزامنة مش محمّلة (لازم تفتح التطبيق من لينك الإنترنت)</div>`;return}
   const miss=fbMiss();if(miss){if(el)el.innerHTML=`<div class="res bad">${OLDMSG}<div class="mut" dir="ltr">${esc("FB."+miss+" مش موجود")}</div></div>`;return}
   try{await window.FB.init(window.FB_CONFIG);const r=await window.FB.probe();
     const ok1=!!(r.reach&&r.tok),ok2=r.refresh!==-1,ok3=r.db>=0&&(r.ok||r.denied);
@@ -778,7 +1172,7 @@ function syncCard(){const el=$("#synccard");if(!el)return;
   $("#stest").onclick=()=>testConn();
   chip()}
 function loadSync(){if(!location.protocol.startsWith("http"))return;
-  const fail=()=>{SY.load="fail";if(tab==="data")syncCard()};const s=document.createElement("script");s.src="fb-config.js?v=29";s.onerror=fail;s.onload=()=>{if(!window.FB_CONFIG){fail();return}const f=document.createElement("script");f.src="fb.js?v=29";f.onerror=fail;f.onload=()=>{SY.load="ok";if(S.sync.on)syncStart();if(tab==="data")syncCard()};document.head.appendChild(f)};document.head.appendChild(s)}
+  const fail=()=>{SY.load="fail";if(tab==="data")syncCard()};const s=document.createElement("script");s.src="fb-config.js?v=33";s.onerror=fail;s.onload=()=>{if(!window.FB_CONFIG){fail();return}const f=document.createElement("script");f.src="fb.js?v=33";f.onerror=fail;f.onload=()=>{SY.load="ok";if(S.sync.on)syncStart();if(tab==="data")syncCard()};document.head.appendChild(f)};document.head.appendChild(s)}
 setInterval(()=>{if(S.sync&&S.sync.on&&SY.st!=="err"&&(!SY.ready||pend())){if(!SY.ready)syncStart();else flush()}},8000);
 window.addEventListener("online",()=>{if(S.sync&&S.sync.on){SY.st="off";if(!SY.ready)syncStart();else{S.sync.needTasks=true;S.sync.needItems=true;flush()}}});
 window.addEventListener("offline",()=>{if(S.sync&&S.sync.on){SY.st="off";chip()}});
