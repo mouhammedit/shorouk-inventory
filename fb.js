@@ -8,8 +8,11 @@ function host(){return cfg.host||"https://firestore.googleapis.com"}
 function authHost(){return cfg.authHost||"https://identitytoolkit.googleapis.com"}
 function tokenHost(){return cfg.tokenHost||"https://securetoken.googleapis.com"}
 function fs(){return host()+"/v1/projects/"+cfg.projectId+"/databases/(default)/documents"}
-async function jf(url,opt){var r;try{r=await fetch(url,opt)}catch(e){throw err("unavailable","network")}
+async function jf(url,opt){var r,ac=null,tm=null;opt=opt||{};
+  try{if(typeof AbortController!=="undefined"){ac=new AbortController();opt=Object.assign({},opt,{signal:ac.signal});tm=setTimeout(function(){try{ac.abort()}catch(e){}},/:commit/.test(url)?25000:15000)}}catch(e){}
+  try{r=await fetch(url,opt)}catch(e){if(tm)clearTimeout(tm);throw err("unavailable",ac&&ac.signal.aborted?"timeout":"network")}
   var j=null;try{j=await r.json()}catch(e){}
+  if(tm)clearTimeout(tm);
   if(!r.ok){var st=(j&&(j.error&&(j.error.status||j.error.message)))||"";
     var c=r.status===403||/PERMISSION/.test(st)?"permission-denied":r.status===401?"unauthenticated":r.status===404?"not-found":r.status===400?"invalid-argument":"unavailable";
     var e=err(c,"HTTP "+r.status+" "+st);e.status=r.status;throw e}
