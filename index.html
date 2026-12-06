@@ -191,7 +191,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
 "use strict";
 const $=(s,r=document)=>r.querySelector(s);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const KEY="shorouk_inventory_v1";const APP_VER="v45";
+const KEY="shorouk_inventory_v1";const APP_VER="v46";
 let S={items:[],counts:[],tasks:[],bin:[],settings:{auto:false},activeTask:null,sync:{on:false,code:"",joined:false,uid:"",cursor:0,outbox:{}}};
 function load(){try{const j=localStorage.getItem(KEY);if(j){const o=JSON.parse(j);if(o&&typeof o==="object"&&!Array.isArray(o)){["items","counts","tasks","bin"].forEach(k=>{if(!Array.isArray(o[k]))o[k]=[]});o.items=o.items.filter(x=>x&&typeof x==="object");if(!Array.isArray(o.reveals))o.reveals=[];o.counts=o.counts.filter(x=>x&&typeof x==="object"&&x.id);migCounts(o.counts);if(Array.isArray(o.bin))o.bin.forEach(b=>{if(b&&Array.isArray(b.cs))migCounts(b.cs)});o.tasks=o.tasks.filter(x=>x&&typeof x==="object"&&x.id);if(!o.settings||typeof o.settings!=="object"||Array.isArray(o.settings))o.settings={auto:false};if(!o.sync||typeof o.sync!=="object"||Array.isArray(o.sync))o.sync={};S=Object.assign(S,o)}}}catch(e){}S.sync=Object.assign({on:false,code:"",joined:false,uid:"",cursor:0,cT:0,cI:0,out:{},outbox:{},needTasks:true,needItems:true},S.sync||{});S.sync.out=S.sync.out||{};if(S.sync.outbox&&Object.keys(S.sync.outbox).length){Object.keys(S.sync.outbox).forEach(k=>{S.sync.out["counts/"+k]=S.sync.outbox[k]});S.sync.outbox={}}S.settings=S.settings||{auto:false};S.bin=(S.bin||[]).filter(e=>e&&e.t&&e.t.id)}
 let CC=null,RV=0,RC=new Map(),IDX=null,svT=null,SAVEFAIL=false;
@@ -254,10 +254,10 @@ const codeOut=c=>{const it=S.items.find(i=>i.loc===c.loc&&norm(i.code)===norm(c.
 function taskFor(loc){const a=S.tasks.find(t=>t.id===S.activeTask&&t.loc===loc);if(a&&!a.del)return a;
   if(rTask){const t=S.tasks.find(t=>t.id===rTask&&t.loc===loc);if(t&&!t.del)return t}
   const ts=S.tasks.filter(t=>t.loc===loc&&!t.del).sort((x,y)=>(y.created||0)-(x.created||0));return ts[0]||null}
-function setCount(loc,code,name,qty){
+function setCount(loc,code,name,qty,tid){
   const by=me();if(!by){toast("اكتب اسم العدّاد الأول من تبويب البيانات");return false}
   qty=r6(qty);if(!qOk(qty)){toast(QMAXMSG);return false}
-  let t=taskFor(loc);
+  let t=tid?S.tasks.find(x=>x.id===tid&&x.loc===loc&&!x.del):null;if(!t)t=taskFor(loc);
   if(t&&t.status==="done"){toast("المهمة مكتملة. أعد فتحها للجرد");return false}
   if(!t){t={id:uid(),name:"جرد فعلي",loc:loc,status:"run",created:Date.now()};S.tasks.push(t);syncTask(t)}
   const id=manKey(loc,code,by,t.id);const _it=S.items.find(x=>x.loc===loc&&norm(x.code)===norm(code));const _nc=_it?(isNC(_it)?1:0):0;
@@ -282,9 +282,9 @@ function delItem(loc,code){
   arr.push({by:me()||"",ts:Date.now(),loc:loc,taskId:"",task:"",kind:"del",text:"مسح بند مضاف بالإيد: "+it.code+" "+(it.name||"")});
   S.reveals=arr.slice(-1000);
   saveNow();CC=null;RC.clear();toast("اتمسح البند "+codeTxt(it.code,isNC(it)));return true}
-function clearCount(loc,code){
+function clearCount(loc,code,tid){
   const by=me();if(!by)return false;
-  const t=taskFor(loc);const id=manKey(loc,code,by,t?t.id:"");
+  const t=(tid?S.tasks.find(x=>x.id===tid&&x.loc===loc&&!x.del):null)||taskFor(loc);const id=manKey(loc,code,by,t?t.id:"");
   const i=S.counts.findIndex(x=>x.id===id);
   if(i<0)return false;
   const c=S.counts[i];S.counts.splice(i,1);
@@ -552,7 +552,7 @@ function addItem(){
  if(dup){toast("البند موجود بالفعل — "+dup.name);mAdd=false;mQ=code;mLimit=150;vManual();return false}
  const it={loc:mLoc,code:code,name:name,cat:cat,unit:unit,book:book,barcode:"",price:price,man:1};if(noCode)it.nc=1;
  S.items.push(it);invItems();syncItem(it);save();
- if(qty!==null)setCount(mLoc,code,name,qty);
+ if(qty!==null)setCount(mLoc,code,name,qty,mTask||null);
  mAdd=false;mQ="";mCat="";
  const rows2=report(mLoc,mTask||null);
  const ix=rows2.findIndex(r=>norm(r.code)===norm(code));
@@ -616,11 +616,11 @@ function vManual(){
   document.querySelectorAll(".qin").forEach(inp=>{
     inp.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();inp.blur()}});
     inp.addEventListener("change",()=>{const row=rs.find(r=>r.code===inp.dataset.c);const raw=String(inp.value||"").trim();
-      if(!raw){if(clearCount(mLoc,inp.dataset.c)){toast("اتمسح رقمك في "+inp.dataset.c);vManual()}else{inp.value="";}return}
+      if(!raw){if(clearCount(mLoc,inp.dataset.c,mTask||null)){toast("اتمسح رقمك في "+inp.dataset.c);vManual()}else{inp.value="";}return}
       const v=qn(raw);
       const back=row?(ownOf(row)!=null?ownOf(row):""):"";
       if(!isFinite(v)){toast("اكتب رقم صحيح");inp.value=back;return}if(v<0){toast("الكمية مش ممكن تكون بالسالب");inp.value=back;return}
-      if(setCount(mLoc,inp.dataset.c,row?row.name:"",v)){const o=row?othOf(row):0;
+      if(setCount(mLoc,inp.dataset.c,row?row.name:"",v,mTask||null)){const o=row?othOf(row):0;
         toast("اتسجل رقمك "+fmt(v)+(row&&row.name?" — "+row.name:"")+(o?" (غيرك سجّل "+fmt(o)+")":""));vManual()}});
   });
   document.querySelectorAll(".pin").forEach(inp=>{
@@ -684,7 +684,7 @@ function vReports(){
       const oth=(row&&row.by&&me())?Math.round((row.counted-(row.by[me()]||0))*1e6)/1e6:0;
       const own=Math.round((v-oth)*1e6)/1e6;
       if(oth>0&&own<0){toast("الرقم أقل من اللي سجّله غيرك ("+fmt(oth)+")");inp.value=back;return}
-      if(setCount(rLoc,inp.dataset.c,row?row.name:"",own)){toast("اتسجل "+fmt(v)+(row&&row.name?" — "+row.name:"")+(oth?" (منهم "+fmt(own)+" بتاعك)":""));vReports()}});
+      if(setCount(rLoc,inp.dataset.c,row?row.name:"",own,rTask||null)){toast("اتسجل "+fmt(v)+(row&&row.name?" — "+row.name:"")+(oth?" (منهم "+fmt(own)+" بتاعك)":""));vReports()}});
   });
   document.querySelectorAll(".pin").forEach(inp=>{
     inp.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();inp.blur()}});
@@ -1439,13 +1439,21 @@ function clPick(){
 }
 
 /* ---------- two-tab guard ---------- */
-const TABID=(()=>{try{let t=sessionStorage.getItem("shorouk_tab");if(!t){t=uid();sessionStorage.setItem("shorouk_tab",t)}return t}catch(e){return uid()}})(),LOCKKEY="shorouk_inventory_lock";
-let tabPrimary=null;
+const TABID=(()=>{try{let t=sessionStorage.getItem("shorouk_tab");if(!t){t=uid();sessionStorage.setItem("shorouk_tab",t)}return t}catch(e){return uid()}})(),LOCKKEY="shorouk_inventory_lock",BOOT_TS=Date.now();
+let tabPrimary=null,lockSeen={id:"",ts:0,at:0};
 function lockRead(){try{return JSON.parse(localStorage.getItem(LOCKKEY)||"null")}catch(e){return null}}
 function lockBeat(){const now=Date.now(),l=lockRead();
-  if(!l||!l.id||l.id===TABID||now-(l.ts||0)>6000){try{localStorage.setItem(LOCKKEY,JSON.stringify({id:TABID,ts:now}))}catch(e){}}
+  /* قفل تاب تاني: بنتأكد الأول إن صاحبه لسه حي (بيحدّث ts كل ثانيتين). لو مفيش تحديث
+     لمدة 2.6 ثانية يبقى التاب ده اتقفل أو المتصفح وقع — بناخد القفل على طول بدل ما نضيّع
+     أول ثواني الجرد. لو التاب التاني شغال فعلاً بنفضل تابعين زي الأول. */
+  const foreign=l&&l.id&&l.id!==TABID&&now-(l.ts||0)<=6000;
+  if(foreign){
+    if(lockSeen.id!==l.id||lockSeen.ts!==l.ts){lockSeen={id:l.id,ts:l.ts,at:now}}
+    if(now-lockSeen.at>=2600){try{localStorage.setItem(LOCKKEY,JSON.stringify({id:TABID,ts:now}))}catch(e){}}
+  }else if(!l||!l.id||l.id===TABID||now-(l.ts||0)>6000){try{localStorage.setItem(LOCKKEY,JSON.stringify({id:TABID,ts:now}))}catch(e){}}
   const p=(lockRead()||{}).id===TABID;
-  if(p!==tabPrimary){tabPrimary=p;tabBar(!p)}}
+  if(p!==tabPrimary){tabPrimary=p;tabBar(!p)}
+}
 function tabBar(on){const b=document.getElementById("tabwarn");
   if(on){if(!b&&document.body){const d=document.createElement("div");d.id="tabwarn";d.style.cssText="position:fixed;inset-inline:0;bottom:0;z-index:9999;background:#b7791f;color:#fff;padding:10px 14px;font-size:14px;text-align:center";d.textContent="⚠ التطبيق مفتوح في تاب تاني — التعديلات هنا مش هتتحفظ. هتشتغل هنا تلقائيًا لو التاب التاني اتقفل.";document.body.appendChild(d)}}
   else if(b){b.remove();try{load();CC=null;RV++;RC.clear();render();chip()}catch(e){location.reload()}}}
