@@ -1,4 +1,4 @@
-const V="shorouk-inv-v46";
+const V="shorouk-inv-v47.3";
 const FILES=["./","./index.html","./manifest.json","./icon-192.png","./icon-512.png","./icon-maskable-512.png","./apple-touch-icon.png","./favicon.png","./fb.js","./fb-config.js"];
 const NET=["index.html","fb.js","fb-config.js"];
 const SCOPE=new URL("./",self.location.href).pathname;
