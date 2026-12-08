@@ -230,7 +230,9 @@ const esc = (s) =>
       ],
   );
 const KEY = "shorouk_inventory_v1";
-const APP_VER = "v47.3";
+const APP_VER = "v47.5";
+const SAFE = /[?&]safe=1/.test(location.search),
+  NOSW = SAFE || /[?&]sw=off/.test(location.search);
 let S = {
   items: [],
   counts: [],
@@ -3824,6 +3826,10 @@ function vData() {
    <label class="b" style="margin:0;text-align:center">دمج ملف جرد<input type="file" id="mg" accept=".json" multiple class="hide"></label><div id="mgres" style="margin-top:8px"></div></div>
   <div class="card"><h2>مسح البيانات</h2><p class="mut">المسح بيتم على الجهاز ده. لو المزامنة شغالة، المسح بيتبعت للسيرفر وبيوصل لكل الأجهزة اللي عليها نفس كود الفريق (بعد ما كل جهاز يزامن). نزّل نسخة احتياطية الأول.</p><div class="row"><button class="b red" id="c1">مسح عمليات الجرد فقط</button><button class="b red" id="c2">مسح كل شيء</button></div></div>
   <details><summary>إعدادات متقدمة (للمسؤول)</summary><div id="synccard"></div>
+  <div class="card"><h2>فترة السؤال عن الجديد (ثواني)</h2><p class="mut">كل ما الرقم يكبّر، القراءات على السيرفر تقل. ١٥ ثانية على شاشة الجرد و٣٠ على الباقي هي القيم الافتراضية الآمنة ليوم جرد كامل. أقل من ١٠ ثواني ممنوع.</p>
+   <label>شاشة الجرد</label><input id="psc" type="number" min="10" max="600" step="1" value="${pollCfg().scan}">
+   <label>باقي الشاشات</label><input id="pot" type="number" min="10" max="600" step="1" value="${pollCfg().other}">
+   <div class="mut" id="psres" style="margin-top:6px"></div></div>
   <div class="mut" style="text-align:center;font-size:9pt;margin-top:10px">الإصدار ${APP_VER}</div></details>`;
   $("#xfb").onclick = () => $("#xf").click();
   $("#xf").onchange = readXl;
@@ -3841,6 +3847,25 @@ function vData() {
     applyTheme();
   };
   syncCard();
+  const setPoll = () => {
+    const cl = (el, d) => {
+      const n = Number(el.value);
+      return isFinite(n) && n >= 10 && n <= 600 ? Math.round(n) : d;
+    };
+    S.settings = S.settings || {};
+    const a = cl($("#psc"), 15),
+      b = cl($("#pot"), 30);
+    S.settings.poll = { scan: a, other: b };
+    $("#psc").value = a;
+    $("#pot").value = b;
+    save();
+    const r = $("#psres");
+    if (r)
+      r.textContent =
+        "اتحفظ: " + a + " ث على الجرد، " + b + " ث على الباقي (أقل من ١٠ ثواني بيترفض)";
+  };
+  if ($("#psc")) $("#psc").onchange = setPoll;
+  if ($("#pot")) $("#pot").onchange = setPoll;
   $("#mg").onchange = mergeJson;
   $("#cn").onchange = (e) => {
     S.settings = S.settings || {};
@@ -5483,7 +5508,8 @@ function applyTasks(docs) {
   }
 }
 function applyItems(docs) {
-  let ch = false;
+  let ch = false,
+    bookChg = 0;
   SY.got += docs.length;
   SY.lastRx = Date.now();
   docs.forEach(({ id, data: d, ms }) => {
@@ -5513,6 +5539,8 @@ function applyItems(docs) {
     };
     if (pos >= 0) {
       if ((S.items[pos].sv || 0) >= ms) return;
+      const lb = Number(S.items[pos].book);
+      if (isFinite(lb) && Math.abs(lb - rec.book) > 1e-6) bookChg++;
       S.items[pos] = rec;
       ch = true;
     } else {
@@ -5525,6 +5553,14 @@ function applyItems(docs) {
     save();
     if (!typing()) render();
     chip();
+  }
+  if (bookChg && Date.now() - (SY.bookWarn || 0) > 60000) {
+    SY.bookWarn = Date.now();
+    toast(
+      "⚠ " +
+        bookChg +
+        " بند اتحدّث من السيرفر ورصيده الدفتري مختلف عن اللي عندك — راجع التقارير قبل القفل",
+    );
   }
 }
 async function pullPages(coll, ck, apply, maxPages) {
@@ -5597,17 +5633,30 @@ function seedMissing() {
   return n;
 }
 /* ---- lifecycle ---- */
+/* فترة السؤال عن الجديد من السيرفر (ثواني). الافتراضي متعمّد يكون طويل
+   عشان حصة Firestore تكفي يوم جرد كامل على ٥ أجهزة. */
+function pollCfg() {
+  const p = (S.settings && S.settings.poll) || {};
+  const cl = (v, d) => {
+    const n = Number(v);
+    return isFinite(n) && n >= 10 && n <= 600 ? Math.round(n) : d;
+  };
+  return { scan: cl(p.scan, 15), other: cl(p.other, 30) };
+}
 function pollGap() {
+  const p = pollCfg();
   const b = document.hidden
-    ? 15000
+    ? Math.max(60, p.other * 2)
     : tab === "scan" || tab === "tasks"
-      ? 5000
-      : 12000;
-  return SY.idle >= 60
-    ? Math.min(b * 4, 60000)
-    : SY.idle >= 24
-      ? Math.min(b * 2, 30000)
-      : b;
+      ? p.scan
+      : p.other;
+  const ms =
+    SY.idle >= 60
+      ? Math.min(b * 2, 180)
+      : SY.idle >= 24
+        ? Math.min(Math.round(b * 1.5), 120)
+        : b;
+  return Math.max(10000, ms * 1000);
 }
 function stopPoll() {
   if (SY.pollT) {
@@ -5644,14 +5693,20 @@ function startPoll() {
         flush();
     } catch (e) {}
     try {
+      /* دورة = استعلام واحد على counts (اللي بيتغير فعلاً أثناء الجرد).
+         المهام والبنود بتتسأل كل ٨ دورات بالتبادل، أو فورًا لو محتاجينها. */
       let fr = await pullPages("counts", "cursor", applyCounts);
-      if (SY.pollN % 4 === 1 || S.sync.needTasks) {
+      if (S.sync.needTasks) {
         fr += await pullPages("tasks", "cT", applyTasks);
         S.sync.needTasks = false;
+      } else if (SY.pollN % 8 === 1) {
+        fr += await pullPages("tasks", "cT", applyTasks);
       }
-      if (SY.pollN % (SY.idle < 24 ? 2 : 8) === 1 || S.sync.needItems) {
+      if (S.sync.needItems) {
         fr += await pullPages("items", "cI", applyItems);
         S.sync.needItems = false;
+      } else if (SY.pollN % 16 === 2) {
+        fr += await pullPages("items", "cI", applyItems);
       }
       SY.idle = fr > 0 ? 0 : SY.idle + 1;
       SY.st = "live";
@@ -6393,7 +6448,7 @@ function takeLock() {
   toast("بقى التطبيق شغال من هنا");
 }
 lockBeat();
-setInterval(lockBeat, 2000);
+if (!SAFE) setInterval(lockBeat, 2000);
 window.addEventListener("storage", (e) => {
   if (e.key === LOCKKEY) lockBeat();
 });
@@ -6403,11 +6458,64 @@ window.addEventListener("pagehide", () => {
     if (l && l.id === TABID) localStorage.removeItem(LOCKKEY);
   } catch (e) {}
 });
-load();
-applyTheme();
-render();
-chip();
-setTimeout(loadSync, 700);
+function bootFail(e) {
+  try {
+    const msg = (e && (e.message || e.name)) || String(e);
+    const d = document.createElement("div");
+    d.id = "bootfail";
+    d.style.cssText =
+      "position:fixed;inset:0;z-index:10000;background:#fff;color:#1c2733;padding:18px;overflow:auto;direction:rtl;font:15px/1.7 system-ui,-apple-system,sans-serif";
+    d.innerHTML =
+      '<div style="max-width:520px;margin:6vh auto;border:2px solid #c0392b;border-radius:14px;padding:16px">' +
+      '<div style="font-size:22px">⚠</div><h2 style="margin:6px 0 8px;font-size:18px">التطبيق مش قادر يفتح</h2>' +
+      '<div style="color:#6b7785;font-size:13px">البيانات اللي على الجهاز لسه موجودة. جرّب الحلول دي بالترتيب:</div>' +
+      '<div style="background:#fdf1ef;border:1px solid #e8c4bf;border-radius:8px;padding:8px;margin:10px 0;font-size:12px;direction:ltr;word-break:break-word">' +
+      (msg ? String(msg).slice(0, 300) : "") +
+      "</div>" +
+      '<button id="bfReload" style="display:block;width:100%;padding:13px;margin:8px 0;border:0;border-radius:9px;background:#1b6aa5;color:#fff;font-size:15px">إعادة تحميل</button>' +
+      '<button id="bfSafe" style="display:block;width:100%;padding:13px;margin:8px 0;border:0;border-radius:9px;background:#e6edf3;color:#0f3d5e;font-size:15px">فتح النسخة الآمنة (بدون مزامنة)</button>' +
+      '<button id="bfBk" style="display:block;width:100%;padding:13px;margin:8px 0;border:0;border-radius:9px;background:#1a7f4b;color:#fff;font-size:15px">نزّل نسخة احتياطية من البيانات</button>' +
+      '<div style="color:#6b7785;font-size:12px;margin-top:10px">لو النسخة الآمنة فتحت، المشكلة في المزامنة أو التحديث التلقائي مش في البيانات.</div>' +
+      "</div>";
+    document.body.appendChild(d);
+    const r = document.getElementById("bfReload"),
+      sf = document.getElementById("bfSafe"),
+      bk = document.getElementById("bfBk");
+    if (r) r.onclick = () => location.reload();
+    if (sf) sf.onclick = () => (location.href = location.pathname + "?safe=1");
+    if (bk)
+      bk.onclick = () => {
+        try {
+          const raw = localStorage.getItem(KEY) || "{}";
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(new Blob([raw], { type: "application/json" }));
+          a.download = "نسخة-احتياطية-" + new Date().toISOString().slice(0, 10) + ".json";
+          a.click();
+        } catch (x) {}
+      };
+  } catch (x) {}
+}
+function boot() {
+  try {
+    load();
+    applyTheme();
+    render();
+    chip();
+    return true;
+  } catch (e) {
+    bootFail(e);
+    return false;
+  }
+}
+boot();
+if (!SAFE) setTimeout(loadSync, 700);
+setTimeout(() => {
+  try {
+    const m = document.querySelector("main,#main");
+    if (m && m.innerText.trim().length < 20 && !document.getElementById("bootfail"))
+      bootFail(new Error("الواجهة فضلت فاضية بعد ١٠ ثواني"));
+  } catch (e) {}
+}, 10000);
 setInterval(() => snapTake("تلقائي"), 3600000);
 setInterval(backupRemind, 3600000);
 try {
@@ -6417,7 +6525,7 @@ try {
     snapTake("أول فتح اليوم");
   }
 } catch (e) {}
-if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+if ("serviceWorker" in navigator && location.protocol.startsWith("http") && !NOSW) {
   const had = !!navigator.serviceWorker.controller;
   let rl = false;
   navigator.serviceWorker.addEventListener("controllerchange", () => {
@@ -6445,6 +6553,12 @@ if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
         setTimeout(go, 4000);
         return;
       }
+      try {
+        const n = +(sessionStorage.getItem("swrl") || 0);
+        if (n >= 1) return;
+        sessionStorage.setItem("swrl", String(n + 1));
+        setTimeout(() => sessionStorage.removeItem("swrl"), 120000);
+      } catch (e) {}
       location.reload();
     };
     setTimeout(go, 600);
