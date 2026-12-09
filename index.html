@@ -230,7 +230,7 @@ const esc = (s) =>
       ],
   );
 const KEY = "shorouk_inventory_v1";
-const APP_VER = "v47.6";
+const APP_VER = "v47.7";
 const SAFE = /[?&]safe=1/.test(location.search),
   NOSW = SAFE || /[?&]sw=off/.test(location.search);
 let S = {
@@ -5869,7 +5869,7 @@ async function syncMemberName() {
       {
         coll: "members",
         id: uid,
-        data: { code: String(S.sync.code || ""), name: nm },
+        data: { code: norm(S.sync.code), name: nm },
       },
     ]);
   } catch (e) {
@@ -5961,7 +5961,7 @@ function syncCard() {
       syncCard();
       return;
     }
-    const code = $("#scode").value.trim();
+    const code = norm($("#scode").value);
     if (!me()) {
       toast("اكتب اسم العدّاد الأول (تحت)");
       return;
@@ -6434,7 +6434,27 @@ const TABID = (() => {
   LOCKKEY = "shorouk_inventory_lock",
   BOOT_TS = Date.now();
 let tabPrimary = null,
-  lockSeen = { id: "", ts: 0, at: 0 };
+  lockSeen = { id: "", ts: 0, at: 0 },
+  peerAlive = 0;
+const LOCKLEASE = 12000;
+const LOCKCH = (() => {
+  try {
+    return typeof BroadcastChannel === "function" ? new BroadcastChannel("shorouk_lock") : null;
+  } catch (e) {
+    return null;
+  }
+})();
+if (LOCKCH)
+  LOCKCH.onmessage = (ev) => {
+    const d = (ev && ev.data) || {};
+    if (d.id === TABID) return;
+    if (d.t === "ping") {
+      peerAlive = Date.now();
+      try {
+        LOCKCH.postMessage({ t: "pong", id: TABID });
+      } catch (e) {}
+    } else if (d.t === "pong") peerAlive = Date.now();
+  };
 function lockRead() {
   try {
     return JSON.parse(localStorage.getItem(LOCKKEY) || "null");
@@ -6445,23 +6465,30 @@ function lockRead() {
 function lockBeat() {
   const now = Date.now(),
     l = lockRead();
-  /* قفل تاب تاني: بنتأكد الأول إن صاحبه لسه حي (بيحدّث ts كل ثانيتين). لو مفيش تحديث
-     لمدة 2.6 ثانية يبقى التاب ده اتقفل أو المتصفح وقع — بناخد القفل على طول بدل ما نضيّع
-     أول ثواني الجرد. لو التاب التاني شغال فعلاً بنفضل تابعين زي الأول. */
-  const foreign = l && l.id && l.id !== TABID && now - (l.ts || 0) <= 6000;
-  if (foreign) {
-    if (lockSeen.id !== l.id || lockSeen.ts !== l.ts) {
-      lockSeen = { id: l.id, ts: l.ts, at: now };
+  const mine = !!(l && l.id === TABID);
+  /* القفل بتاعي: بجدّده. مش بتاعي: بسال التاب التاني قبل ما آخده.
+     التاب اللي في الخلفية أو على شاشة مقفولة بيتأخر في التايمرات، لكن رسايل
+     BroadcastChannel بتوصل له — فبنستخدمها نتأكد إنه لسه حي قبل أي محاولة أخذ. */
+  if (mine) {
+    try {
+      localStorage.setItem(LOCKKEY, JSON.stringify({ id: TABID, ts: now }));
+    } catch (e) {}
+  } else {
+    const has = !!(l && l.id);
+    const age = has ? now - (l.ts || 0) : Infinity;
+    if (has && LOCKCH) {
+      try {
+        LOCKCH.postMessage({ t: "ping", id: TABID });
+      } catch (e) {}
     }
-    if (now - lockSeen.at >= 2600) {
+    const peer = LOCKCH ? now - peerAlive < 5000 : false;
+    /* مفيش قفل خالص: بناخده. قفل قديم أكتر من المدة: بناخده. قفل قديم شوية ومفيش
+       تاب بيرد: بناخده (التاب التاني اتقفل). غير كده بنفضل تابعين. */
+    if (!has || age > LOCKLEASE || (age > 3000 && !peer)) {
       try {
         localStorage.setItem(LOCKKEY, JSON.stringify({ id: TABID, ts: now }));
       } catch (e) {}
     }
-  } else if (!l || !l.id || l.id === TABID || now - (l.ts || 0) > 6000) {
-    try {
-      localStorage.setItem(LOCKKEY, JSON.stringify({ id: TABID, ts: now }));
-    } catch (e) {}
   }
   const p = (lockRead() || {}).id === TABID;
   if (p !== tabPrimary) {
