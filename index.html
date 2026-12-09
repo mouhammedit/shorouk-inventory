@@ -230,7 +230,7 @@ const esc = (s) =>
       ],
   );
 const KEY = "shorouk_inventory_v1";
-const APP_VER = "v47.10";
+const APP_VER = "v47.10.1";
 const SAFE = /[?&]safe=1/.test(location.search),
   NOSW = SAFE || /[?&]sw=off/.test(location.search);
 let S = {
@@ -6412,7 +6412,7 @@ function loadSync() {
     if (tab === "data") syncCard();
   };
   const s = document.createElement("script");
-  s.src = "fb-config.js?v=47.9";
+  s.src = "fb-config.js?v=" + APP_VER.replace(/^v/, "");
   s.onerror = fail;
   s.onload = () => {
     if (!window.FB_CONFIG) {
@@ -6420,7 +6420,7 @@ function loadSync() {
       return;
     }
     const f = document.createElement("script");
-    f.src = "fb.js?v=47.9";
+    f.src = "fb.js?v=" + APP_VER.replace(/^v/, "");
     f.onerror = fail;
     f.onload = () => {
       SY.load = "ok";
