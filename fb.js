@@ -63,6 +63,18 @@ window.FB={
       await commit(part.map(function(x){return w(x.coll,x.id,Object.assign({},x.data,{uid:cred.uid}))}))}},
   /* incremental read: documents whose server timestamp is newer than sinceMs */
   query:async function(coll,sinceMs,limit){return pull(coll,sinceMs,limit)},
+  /* permanent delete of every document in items/counts/tasks only (never members or secret) */
+  purge:async function(coll,prog){
+    if(coll!=="items"&&coll!=="counts"&&coll!=="tasks")throw err("invalid-argument","collection");
+    var total=0,guard=0,pre=name(coll,"");
+    while(guard++<400){
+      var h=await hdr();
+      var r=await jf(fs()+":runQuery",{method:"POST",headers:h,body:JSON.stringify({structuredQuery:{from:[{collectionId:coll}],select:{fields:[{fieldPath:"__name__"}]},limit:300}})});
+      var names=[];(r||[]).forEach(function(x){var n=x.document&&x.document.name;if(n&&n.indexOf(pre)===0&&n.slice(pre.length).indexOf("/")<0)names.push(n)});
+      if(!names.length)break;
+      await commit(names.map(function(n){return{"delete":n}}));
+      total+=names.length;if(prog)prog(coll,total)}
+    return total},
   /* connectivity + permission check, no data written */
   probe:async function(){var r={auth:0,refresh:0,db:0,ok:false,denied:false,reach:false,tok:false,renewed:false,err:""};
     var t0=Date.now();

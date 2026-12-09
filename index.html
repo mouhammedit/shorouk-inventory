@@ -230,7 +230,7 @@ const esc = (s) =>
       ],
   );
 const KEY = "shorouk_inventory_v1";
-const APP_VER = "v47.7";
+const APP_VER = "v47.8";
 const SAFE = /[?&]safe=1/.test(location.search),
   NOSW = SAFE || /[?&]sw=off/.test(location.search);
 let S = {
@@ -1445,7 +1445,9 @@ function addCount(t, code, name, qty, fromAuto, asSet) {
           : "over"
       : "";
   beep(true);
-  $("#result").innerHTML =
+  const _rs = $("#result");
+  if (_rs)
+    _rs.innerHTML =
     `<div class="res ${cls}"><div class="mut">تم الحفظ</div><div class="big">${esc(code)}</div><div>${esc(it ? it.name : name || "")}</div>${it && it.cat ? `<div class="mut">التصنيف: ${esc(it.cat)}</div>` : ""}
    <div class="grid" style="margin-top:8px${SB ? "" : ";grid-template-columns:1fr"}">${SB ? `<div class="stat"><b>${it ? fmt(it.book) : "-"}</b><span>الرصيد الدفتري</span></div>` : ""}<div class="stat"><b>${fmt(counted)}</b><span>الكمية المجرودة</span></div></div>
    ${SB ? `<div style="margin-top:8px">النتيجة: ${tag(st)} الفرق <b dir="ltr">${fmt(counted - (it ? it.book : 0))}</b></div>` : ""}</div>`;
@@ -3693,16 +3695,92 @@ function exportReport(locs, tid) {
     "_" +
     day() +
     ".xlsx";
-  try {
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(wbk);
-    a.download = nm;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-  } catch (e) {
-    toast("فشل التصدير");
+  const send = (b) => {
+    try {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(b);
+      a.download = nm;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } catch (e) {
+      toast("فشل التصدير");
+    }
+  };
+  /* الملفات الكبيرة (كل المواقع) بتتضغط عشان تبقى أخف على الواتساب والإيميل. أي فشل بيرجع للملف العادي */
+  if (wbk.size > 3000000 && typeof CompressionStream === "function") {
+    deflateZip(wbk).then((z) => send(z || wbk), () => send(wbk));
+  } else send(wbk);
+}
+async function deflateZip(blob) {
+  const buf = new Uint8Array(await blob.arrayBuffer());
+  const dv = new DataView(buf.buffer);
+  const out = [],
+    cen = [];
+  let pos = 0,
+    off = 0,
+    n = 0;
+  while (pos + 30 <= buf.length && dv.getUint32(pos, true) === 0x04034b50) {
+    const crc = dv.getUint32(pos + 14, true),
+      sz = dv.getUint32(pos + 18, true),
+      nl = dv.getUint16(pos + 26, true),
+      xl = dv.getUint16(pos + 28, true),
+      time = dv.getUint16(pos + 10, true),
+      date = dv.getUint16(pos + 12, true);
+    if (dv.getUint16(pos + 8, true) !== 0 || dv.getUint16(pos + 6, true) & 8)
+      return null;
+    const nm = buf.subarray(pos + 30, pos + 30 + nl);
+    const data = buf.subarray(pos + 30 + nl + xl, pos + 30 + nl + xl + sz);
+    const cs = new CompressionStream("deflate-raw");
+    const rp = new Response(cs.readable).arrayBuffer();
+    const w = cs.writable.getWriter();
+    w.write(data).catch(() => {});
+    w.close().catch(() => {});
+    const comp = new Uint8Array(await rp);
+    const useC = comp.length < data.length;
+    const body = useC ? comp : data;
+    const lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034b50, true);
+    lh.setUint16(4, 20, true);
+    lh.setUint16(6, 0x0800, true);
+    lh.setUint16(8, useC ? 8 : 0, true);
+    lh.setUint16(10, time, true);
+    lh.setUint16(12, date, true);
+    lh.setUint32(14, crc, true);
+    lh.setUint32(18, body.length, true);
+    lh.setUint32(22, sz, true);
+    lh.setUint16(26, nl, true);
+    out.push(new Uint8Array(lh.buffer), nm, body);
+    const ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0, 0x02014b50, true);
+    ch.setUint16(4, 20, true);
+    ch.setUint16(6, 20, true);
+    ch.setUint16(8, 0x0800, true);
+    ch.setUint16(10, useC ? 8 : 0, true);
+    ch.setUint16(12, time, true);
+    ch.setUint16(14, date, true);
+    ch.setUint32(16, crc, true);
+    ch.setUint32(20, body.length, true);
+    ch.setUint32(24, sz, true);
+    ch.setUint16(28, nl, true);
+    ch.setUint32(42, off, true);
+    cen.push(new Uint8Array(ch.buffer), nm);
+    off += 30 + nl + body.length;
+    pos += 30 + nl + xl + sz;
+    n++;
   }
+  if (!n) return null;
+  let cl = 0;
+  cen.forEach((c) => (cl += c.length));
+  const e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true);
+  e.setUint16(8, n, true);
+  e.setUint16(10, n, true);
+  e.setUint32(12, cl, true);
+  e.setUint32(16, off, true);
+  return new Blob([...out, ...cen, new Uint8Array(e.buffer)], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
 }
 const day = () => {
   const d = new Date(),
@@ -3853,6 +3931,9 @@ function vData() {
    <label>شاشة الجرد</label><input id="psc" type="number" min="10" max="600" step="1" value="${pollCfg().scan}">
    <label>باقي الشاشات</label><input id="pot" type="number" min="10" max="600" step="1" value="${pollCfg().other}">
    <div class="mut" id="psres" style="margin-top:6px"></div></div>
+  <div class="card" style="border:1px solid var(--bad)"><h2>⚠ حذف نهائي من السيرفر (للمسؤول)</h2><p class="mut">بيمسح كل البنود وعمليات الجرد والمهام من السيرفر نهائياً (مش بيلمس الأعضاء ولا كود الفريق). مفيش رجوع. <b>الترتيب الصح:</b> الأول «مسح كل شيء» على كل جهاز، وبعدين الحذف النهائي من هنا. جهاز لسه عليه بيانات محلية هيرفعها تاني لما يتفتح.</p>
+   <label>اكتب العبارة دي للتأكيد: <b>احذف نهائيا</b></label><input id="pgw" autocomplete="off" placeholder="احذف نهائيا">
+   <style>#pgb:disabled{opacity:.4;filter:grayscale(.6);cursor:not-allowed}</style><button class="b red" id="pgb" disabled style="margin-top:8px">حذف نهائي من السيرفر</button><div id="pgres" class="mut" style="margin-top:6px"></div></div>
   <div class="mut" style="text-align:center;font-size:9pt;margin-top:10px">الإصدار ${APP_VER}</div></details>`;
   $("#xfb").onclick = () => $("#xf").click();
   $("#xf").onchange = readXl;
@@ -3944,6 +4025,56 @@ function vData() {
     },
     CLRMSG,
   );
+  {
+    const pgw = $("#pgw"),
+      pgb = $("#pgb"),
+      pgr = $("#pgres");
+    const WORD = "احذف نهائيا";
+    if (pgw && pgb) {
+      pgw.oninput = () => {
+        pgb.disabled = pgw.value.trim() !== WORD;
+        pgb.dataset.c = "";
+        pgb.textContent = "حذف نهائي من السيرفر";
+      };
+      pgb.onclick = async function () {
+        if (pgw.value.trim() !== WORD) return;
+        if (roBlocked()) {
+          toast(ROMSG);
+          return;
+        }
+        if (!S.sync || !S.sync.on || !SY.ready || !window.FB || !window.FB.purge) {
+          pgr.textContent = "المزامنة لازم تكون شغالة ومتصلة عشان الحذف يوصل للسيرفر";
+          return;
+        }
+        if (this.dataset.c !== "1") {
+          this.dataset.c = "1";
+          this.textContent = "اضغط مرة أخرى: هيتمسح كل حاجة من السيرفر نهائياً";
+          return;
+        }
+        this.disabled = true;
+        pgw.disabled = true;
+        snapTake("قبل الحذف النهائي من السيرفر");
+        const done = {};
+        try {
+          for (const c of ["items", "counts", "tasks"]) {
+            done[c] = await window.FB.purge(c, (cc, n) => {
+              pgr.textContent = "بيتمسح " + cc + "… " + n;
+            });
+          }
+          S.sync.out = {};
+          if (SY.inflight) SY.inflight.clear();
+          save();
+          pgr.innerHTML = `تم الحذف من السيرفر: ${done.items} بند، ${done.counts} عملية جرد، ${done.tasks} مهمة. الأعضاء وكود الفريق ما اتلمسوش.`;
+        } catch (e) {
+          pgr.innerHTML = `<span style="color:var(--bad)">الحذف وقف في النص (${esc((e && e.code) || "خطأ")}). اللي اتمسح: ${JSON.stringify(done)}. اضغط تاني بعد ما الاتصال يرجع.</span>`;
+          pgw.disabled = false;
+          pgb.disabled = false;
+          pgb.dataset.c = "";
+          pgb.textContent = "حذف نهائي من السيرفر";
+        }
+      };
+    }
+  }
   snapPaint();
 }
 function wipePush(all) {
@@ -5990,7 +6121,7 @@ function loadSync() {
     if (tab === "data") syncCard();
   };
   const s = document.createElement("script");
-  s.src = "fb-config.js?v=47.6";
+  s.src = "fb-config.js?v=47.8";
   s.onerror = fail;
   s.onload = () => {
     if (!window.FB_CONFIG) {
@@ -5998,7 +6129,7 @@ function loadSync() {
       return;
     }
     const f = document.createElement("script");
-    f.src = "fb.js?v=47.6";
+    f.src = "fb.js?v=47.8";
     f.onerror = fail;
     f.onload = () => {
       SY.load = "ok";
