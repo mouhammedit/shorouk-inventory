@@ -230,7 +230,7 @@ const esc = (s) =>
       ],
   );
 const KEY = "shorouk_inventory_v1";
-const APP_VER = "v47.9";
+const APP_VER = "v47.10";
 const SAFE = /[?&]safe=1/.test(location.search),
   NOSW = SAFE || /[?&]sw=off/.test(location.search);
 let S = {
@@ -242,12 +242,25 @@ let S = {
   activeTask: null,
   sync: { on: false, code: "", joined: false, uid: "", cursor: 0, outbox: {} },
 };
+let loadBad = "";
 function load() {
+  loadBad = "";
   try {
     const j = localStorage.getItem(KEY);
     if (j) {
-      const o = JSON.parse(j);
-      if (o && typeof o === "object" && !Array.isArray(o)) {
+      let o = null;
+      try {
+        o = JSON.parse(j);
+      } catch (_e) {
+        o = null;
+      }
+      if (!o || typeof o !== "object" || Array.isArray(o)) {
+        /* البيانات المحلية مش مقروءة — بنحتفظ بنسخة خام ونقول للمستخدم */
+        loadBad = String(j);
+        try {
+          localStorage.setItem(KEY + "_bad", loadBad);
+        } catch (_e2) {}
+      } else {
         ["items", "counts", "tasks", "bin"].forEach((k) => {
           if (!Array.isArray(o[k])) o[k] = [];
         });
@@ -271,7 +284,18 @@ function load() {
         S = Object.assign(S, o);
       }
     }
-  } catch (e) {}
+  } catch (e) {
+    if (!loadBad) {
+      try {
+        loadBad = String(localStorage.getItem(KEY) || "");
+      } catch (_e3) {}
+      if (loadBad) {
+        try {
+          localStorage.setItem(KEY + "_bad", loadBad);
+        } catch (_e4) {}
+      }
+    }
+  }
   S.sync = Object.assign(
     {
       on: false,
@@ -1031,11 +1055,13 @@ function vHome() {
    <div class="stat"><b>${locs.length}</b><span>مواقع</span></div>
    <div class="stat"><b>${S.tasks.length}</b><span>مهام جرد</span></div>
    <div class="stat"><b>${fmt(S.counts.length)}</b><span>عمليات مسح</span></div></div><div class="mut" style="text-align:center;margin-top:8px;font-size:12px">الإصدار ${APP_VER}</div></div>
+  ${loadBad && !S.items.length && !S.counts.length ? `<div class="card"><div class="res bad" style="margin:0"><b>⚠ البيانات المحلية على الجهاز مش مقروءة</b><div class="mut" style="margin-top:4px">التطبيق فتح فاضي لأن ملف البيانات اللي على الجهاز اتلف. النسخة القديمة اتحفظت على الجهاز، وأحدث اللقطات التلقائية موجودة في تبويب البيانات. ارجعها من «اللقطات التلقائية» أو من ملف نسخة احتياطية قبل ما تبدأ تسجّل جرد.</div><div class="row" style="margin-top:8px"><button class="b" id="badsnap">افتح اللقطات التلقائية</button></div></div></div>` : ""}
   ${S.sync && S.sync.on ? "" : `<div class="card"><div class="res warnbox" style="margin:0"><b>⚠ المزامنة مقفولة على الجهاز ده</b><div class="mut" style="margin-top:4px">الأرقام بتتحفظ هنا بس ومش بتوصل للتليفونات التانية. لو المفروض تشتغل معاهم، شغّلها من البيانات ← إعدادات متقدمة، وتأكد إن كود الفريق واحد على كل الأجهزة.</div></div></div>`}
   <div class="card"><h2>المهمة الحالية</h2>${t ? `<div><b>${esc(t.name)}</b> - ${esc(t.loc)} ${statusTag(t.status)}</div><div class="row" style="margin-top:8px"><button class="b" id="go">ابدأ المسح</button></div>` : `<div class="mut">لا توجد مهمة نشطة. أنشئ مهمة جرد أو اختر واحدة من تبويب المهام.</div><div class="row" style="margin-top:8px"><button class="b" id="mk">مهمة جديدة</button></div>`}</div>
   ${S.items.length ? "" : `<div class="card"><h2>ابدأ من هنا</h2><ol class="mut"><li>من تبويب البيانات استورد شيت الإكسل (الرصيد الدفتري لكل موقع)</li><li>أنشئ مهمة جرد لموقع</li><li>امسح باركود كارت العين لكل بند</li><li>راجع النتائج والتقارير وصدّرها</li></ol></div>`}`;
   if ($("#go")) $("#go").onclick = () => go("scan");
   if ($("#mk")) $("#mk").onclick = () => go("tasks");
+  if ($("#badsnap")) $("#badsnap").onclick = () => go("data");
 }
 const TST = { new: "جديدة", run: "جارية", done: "مكتملة" };
 const statusTag = (s) =>
@@ -4896,6 +4922,8 @@ function snapOpen() {
   });
 }
 function snapTake(reason) {
+  /* بيانات مش مقروءة: مانخليش لقطة فاضية تزق لقطة سليمة برّه آخر 8 */
+  if (loadBad && !S.items.length && !S.counts.length) return;
   setTimeout(() => {
     snapQ = snapQ.then(
       () =>
