@@ -230,7 +230,7 @@ const esc = (s) =>
       ],
   );
 const KEY = "shorouk_inventory_v1";
-const APP_VER = "v47.5";
+const APP_VER = "v47.6";
 const SAFE = /[?&]safe=1/.test(location.search),
   NOSW = SAFE || /[?&]sw=off/.test(location.search);
 let S = {
@@ -659,6 +659,10 @@ function setCount(loc, code, name, qty, tid) {
   let t = tid
     ? S.tasks.find((x) => x.id === tid && x.loc === loc && !x.del)
     : null;
+  if (tid && !t) {
+    toast("المهمة مش موجودة أو اتحذفت — اختار مهمة تانية");
+    return false;
+  }
   if (!t && !tid) {
     const et = editTaskFor(loc, code);
     if (et)
@@ -788,13 +792,13 @@ function clearCount(loc, code, tid) {
   const by = me();
   if (!by) return false;
   const ids = new Set();
-  if (tid) ids.add(manKey(loc, code, by, tid));
-  else
-    S.counts.forEach((x) => {
-      if (x.loc !== loc || norm(x.code) !== norm(code)) return;
-      if ((x.by || "") !== by || !isMan(x)) return;
-      ids.add(x.id);
-    });
+  /* مسح رقمي في البند = كل عملياتي أنا عليه (تثبيت أو مسح)، مش سجل التثبيت بس */
+  S.counts.forEach((x) => {
+    if (x.loc !== loc || norm(x.code) !== norm(code)) return;
+    if ((x.by || "") !== by) return;
+    if (tid && x.taskId !== tid) return;
+    ids.add(x.id);
+  });
   if (!ids.size) return false;
   const drop = [];
   S.counts = S.counts.filter((x) => {
@@ -1399,6 +1403,10 @@ function addCount(t, code, name, qty, fromAuto, asSet) {
     toast(ROMSG);
     return;
   }
+  if (!me()) {
+    toast("اكتب اسم العدّاد الأول من تبويب البيانات");
+    return;
+  }
   qty = r6(qty);
   if (!qOk(qty)) {
     toast(QMAXMSG);
@@ -1419,7 +1427,7 @@ function addCount(t, code, name, qty, fromAuto, asSet) {
       dev: DEVID,
     });
     syncPush(S.counts[S.counts.length - 1]);
-    save();
+    saveNow();
   }
   const it = findItems(code, t.loc)[0];
   const counted = countedFor(t.loc, code);
@@ -1770,8 +1778,15 @@ function vTasks() {
           ts: Date.now(),
         });
         S.tasks = S.tasks.filter((x) => x.id !== id);
+        const goneC = S.counts.filter((c) => c.taskId === id);
         S.counts = S.counts.filter((c) => c.taskId !== id);
         if (S.activeTask === id) S.activeTask = null;
+        /* أرقام المهمة المحذوفة لازم تتلغي على السيرفر كمان، وإلا ترجع لباقي الأجهزة */
+        goneC.forEach((c) => {
+          try {
+            syncVoid(c);
+          } catch (_e) {}
+        });
         syncTask(Object.assign({}, t, { del: true }));
         save();
         toast("انتقلت للمهام المحذوفة وتقدر ترجّعها");
@@ -1807,6 +1822,10 @@ function vTasks() {
             if (!have.has(c.id)) {
               if (c.taskId !== tt.id) c.taskId = tt.id;
               S.counts.push(c);
+              /* الترجيع لازم يرفع الأرقام تاني عشان باقي الأجهزة تشوفها */
+              try {
+                syncPush(c);
+              } catch (_e) {}
             }
           });
           S.bin.splice(+b.dataset.r, 1);
@@ -3685,7 +3704,11 @@ function exportReport(locs, tid) {
     toast("فشل التصدير");
   }
 }
-const day = () => new Date().toISOString().slice(0, 10);
+const day = () => {
+  const d = new Date(),
+    p2 = (n) => String(n).padStart(2, "0");
+  return d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate());
+};
 function dl(wb, name) {
   try {
     XLSX.writeFile(wb, name.replace(/[\\/:*?"<>|]/g, "_"));
@@ -3871,6 +3894,7 @@ function vData() {
     S.settings = S.settings || {};
     S.settings.counter = e.target.value.trim();
     save();
+    syncMemberName();
     toast("تم الحفظ");
   };
   const cf = (id, fn, msg) => {
@@ -4484,6 +4508,20 @@ function mergeInto(j, label) {
   S.settings = S.settings || {};
   S.settings.showBook = false;
   invItems();
+  if (S.sync && S.sync.on && (addC || addT)) {
+    /* الدمج لازم يطلع للسيرفر، وإلا الأرقام دي تفضل على الجهاز ده بس */
+    if (addC)
+      S.counts.slice(-addC).forEach((c) => {
+        c.dirty = 1;
+        if (!c.dev) c.dev = DEVID;
+        q("counts", c.id, recData(c));
+      });
+    if (addT)
+      S.tasks.slice(-addT).forEach((x) => {
+        if (!x.ph) q("tasks", x.id, taskRec(x));
+      });
+    flush();
+  }
   save();
   syncItemsDiff(_before, S.items);
   return { addC, skipC, addT, addI, badQ, badB };
@@ -5096,6 +5134,8 @@ function taskRec(t) {
     loc: String(t.loc || ""),
     status: String(t.status || "new"),
     created: Number(t.created) || Date.now(),
+    mode: t.mode === "recount" ? "recount" : "",
+    replaces: t.replaces ? String(t.replaces) : "",
     del: !!t.del,
   };
 }
@@ -5487,17 +5527,32 @@ function applyTasks(docs) {
       t.name = d.name || t.name;
       t.loc = d.loc || t.loc;
       t.status = d.status || t.status;
+      /* جرد تاني: لازم النوع والمهمة اللي بيتعوّضها يوصلوا للجهاز التاني */
+      if (d.mode === "recount") {
+        t.mode = "recount";
+        t.replaces = d.replaces || "";
+      } else if (d.mode === "") {
+        if (t.mode) {
+          delete t.mode;
+          delete t.replaces;
+        }
+      }
       t.sv = ms;
       ch = true;
     } else {
-      S.tasks.push({
+      const nt = {
         id: id,
         name: d.name || "جرد " + (d.loc || ""),
         loc: d.loc || "",
         status: d.status || "new",
         created: d.created || ms,
         sv: ms,
-      });
+      };
+      if (d.mode === "recount") {
+        nt.mode = "recount";
+        nt.replaces = d.replaces || "";
+      }
+      S.tasks.push(nt);
       ch = true;
     }
   });
@@ -5762,6 +5817,7 @@ async function syncStart() {
     SY.ready = true;
     SY.err = "";
     SY.st = "live";
+    await syncMemberName();
     chip();
     await firstPull();
     seedMissing();
@@ -5797,6 +5853,28 @@ function syncStop() {
   SY.ready = false;
   save();
   chip();
+}
+/* اسم العدّاد لازم يبان صح في members عشان مين يعدّل اسمه من التطبيق يتحدّث على السيرفر */
+async function syncMemberName() {
+  try {
+    if (!S.sync || !S.sync.on || !SY.ready || !window.FB) return;
+    const nm = me();
+    if (!nm) return;
+    const uid = window.FB.uid ? window.FB.uid() : "";
+    if (!uid) return;
+    const k = nm + "|" + String(S.sync.code || "");
+    if (SY.nameSent === k) return;
+    SY.nameSent = k;
+    await window.FB.write([
+      {
+        coll: "members",
+        id: uid,
+        data: { code: String(S.sync.code || ""), name: nm },
+      },
+    ]);
+  } catch (e) {
+    SY.nameSent = "";
+  }
 }
 function uploadMine() {
   if (fbMiss()) {
@@ -5912,7 +5990,7 @@ function loadSync() {
     if (tab === "data") syncCard();
   };
   const s = document.createElement("script");
-  s.src = "fb-config.js?v=47.2";
+  s.src = "fb-config.js?v=47.6";
   s.onerror = fail;
   s.onload = () => {
     if (!window.FB_CONFIG) {
@@ -5920,7 +5998,7 @@ function loadSync() {
       return;
     }
     const f = document.createElement("script");
-    f.src = "fb.js?v=47.2";
+    f.src = "fb.js?v=47.6";
     f.onerror = fail;
     f.onload = () => {
       SY.load = "ok";
