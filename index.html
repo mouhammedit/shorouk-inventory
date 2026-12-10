@@ -230,7 +230,7 @@ const esc = (s) =>
       ],
   );
 const KEY = "shorouk_inventory_v1";
-const APP_VER = "v47.10.1";
+const APP_VER = "v47.10.3";
 const SAFE = /[?&]safe=1/.test(location.search),
   NOSW = SAFE || /[?&]sw=off/.test(location.search);
 let S = {
@@ -3965,7 +3965,7 @@ function vData() {
   <div class="card"><h2>اللقطات التلقائية</h2><p class="mut">لقطة كل ساعة وأول فتح كل يوم — آخر 8 لقطات محفوظة على الجهاز.</p><div id="snapl"><div class="mut">…</div></div></div>
   <div class="card"><h2>تصدير البيانات</h2><div class="row"><button class="b" id="e1">سجل المسح Excel</button><button class="b sec" id="e2">الأرصدة الدفترية Excel</button></div></div>
   <div class="card"><h2>المظهر</h2><select id="thm"><option value="auto">تلقائي (حسب الموبايل)</option><option value="light">فاتح</option><option value="dark">داكن</option></select></div>
-  <div class="card"><h2>اسم العدّاد (الجهاز ده)</h2><input id="cn" placeholder="مثال: أحمد" value="${esc((S.settings && S.settings.counter) || "")}"><p class="mut">بيتسجّل مع كل مسح علشان التقرير يبيّن مين عدّ إيه. <b>لازم يكون مختلف على كل تليفون</b> — لو اتكرر على جهازين، أرقام الاتنين هتتجمع (مش هتتدوّب).</p><p class="mut" style="font-size:9pt">معرّف الجهاز: <span dir="ltr">${esc(DEVID.slice(0, 6))}</span></p></div>
+  <div class="card"><h2>اسم العدّاد (الجهاز ده)</h2><input id="cn" placeholder="مثال: أحمد" value="${esc((S.settings && S.settings.counter) || "")}"><p class="mut">بيتسجّل مع كل مسح علشان التقرير يبيّن مين عدّ إيه. <b>لازم يكون مختلف على كل تليفون</b> — لو اتكرر على جهازين، ممكن أرقام تضيع والأجهزة تختلف في الإجمالي.</p><p class="mut" style="font-size:9pt">معرّف الجهاز: <span dir="ltr">${esc(DEVID.slice(0, 6))}</span></p></div>
   <div class="card"><h2>دمج جرد من جهاز تاني</h2><details><summary>الدمج بيشتغل إزاي؟</summary><p class="mut">اختار ملف النسخة الاحتياطية من تليفون زميلك. بيتضاف اللي مش موجود عندك بس، ومفيش حاجة بتتمسح أو تتغير. لو دمجت نفس الملف تاني مفيش أي تغيير.</p></details>
    <label class="b" style="margin:0;text-align:center">دمج ملف جرد<input type="file" id="mg" accept=".json" multiple class="hide"></label><div id="mgres" style="margin-top:8px"></div></div>
   <div class="card"><h2>مسح البيانات</h2><p class="mut">المسح بيتم على الجهاز ده. لو المزامنة شغالة، المسح بيتبعت للسيرفر وبيوصل لكل الأجهزة اللي عليها نفس كود الفريق (بعد ما كل جهاز يزامن). نزّل نسخة احتياطية الأول.</p><div class="row"><button class="b red" id="c1">مسح عمليات الجرد فقط</button><button class="b red" id="c2">مسح كل شيء</button></div></div>
