@@ -230,7 +230,7 @@ const esc = (s) =>
       ],
   );
 const KEY = "shorouk_inventory_v1";
-const APP_VER = "v47.10.3";
+const APP_VER = "v47.11";
 const SAFE = /[?&]safe=1/.test(location.search),
   NOSW = SAFE || /[?&]sw=off/.test(location.search);
 let S = {
@@ -1274,6 +1274,11 @@ function lastList() {
             return;
           }
           const nv = r6(qn(raw));
+          if (isFinite(nv) && nv < 0) {
+            toast("الكمية مش ممكن تكون بالسالب");
+            vScan();
+            return;
+          }
           if (!isFinite(nv) || !qOk(nv)) {
             toast(QMAXMSG);
             vScan();
@@ -1300,6 +1305,28 @@ function lastList() {
       }),
   );
 }
+/* كود واحد مطابق أكتر من بند في نفس الموقع: بنسأل قبل ما نسجل أي رقم */
+function pickDup(t, code, list) {
+  const SB = showBook();
+  beep(true);
+  const rows = list
+    .map((it, i) => {
+      const pr = Number(it.price) > 0 ? fmt(Number(it.price)) : "—";
+      return `<div class="rowitem"><div><b>${esc(it.code)}</b> <span class="mut">${esc(it.name || "")}</span>
+     <div class="mut">الوحدة: ${it.unit ? esc(it.unit) : "—"} | السعر: ${esc(pr)}${SB ? " | الرصيد الدفتري: " + fmt(Number(it.book) || 0) : ""}</div></div>
+     <button class="b sm fit" data-pick="${i}">اختار</button></div>`;
+    })
+    .join("");
+  $("#result").innerHTML =
+    `<div class="res warnbox"><b>⚠ الكود ${esc(code)} مطابق ${fmt(list.length)} بنود في ${esc(t.loc)}</b><div class="mut">اختار البند الصح قبل ما تسجل الكمية — الرقم بيتحسب على البند اللي هتختاره.</div></div><div class="card">${rows}</div>`;
+  document.querySelectorAll("[data-pick]").forEach((b) => {
+    b.onclick = () => {
+      const it = list[Number(b.dataset.pick)];
+      if (!it) return;
+      showRes(t, it.code, it);
+    };
+  });
+}
 function lookup(raw) {
   const t = S.tasks.find((x) => x.id === S.activeTask);
   let code = String(raw || "").trim();
@@ -1318,6 +1345,11 @@ function lookup(raw) {
   const m0 = resolveCode(code, t.loc);
   const m = m0.items;
   if (m0.code) code = m0.code;
+  /* أكتر من بند بنفس الكود في نفس الموقع: مفيش تسجيل تلقائي ومفيش أول بند بالسكات */
+  if (m.length > 1) {
+    pickDup(t, code, m);
+    return;
+  }
   if (m.length === 1 && S.settings.auto) {
     addCount(t, m[0].code, m[0].name, 1, true);
     return;
@@ -1408,11 +1440,12 @@ function showRes(t, code, it) {
       return;
     }
     let q = qn(raw);
+    /* نفس قاعدة شاشة الجرد الفعلي: مفيش كمية بالسالب */
+    if (q < 0) {
+      toast("الكمية مش ممكن تكون بالسالب");
+      return;
+    }
     if (set) {
-      if (q < 0) {
-        toast("الكمية مش ممكن تكون بالسالب");
-        return;
-      }
       const fv = ownFor(t.loc, c, t.id);
       if (fv != null && Math.abs(q - fv) < 1e-9) {
         toast("الكمية مسجلة بالفعل");
@@ -3965,7 +3998,7 @@ function vData() {
   <div class="card"><h2>اللقطات التلقائية</h2><p class="mut">لقطة كل ساعة وأول فتح كل يوم — آخر 8 لقطات محفوظة على الجهاز.</p><div id="snapl"><div class="mut">…</div></div></div>
   <div class="card"><h2>تصدير البيانات</h2><div class="row"><button class="b" id="e1">سجل المسح Excel</button><button class="b sec" id="e2">الأرصدة الدفترية Excel</button></div></div>
   <div class="card"><h2>المظهر</h2><select id="thm"><option value="auto">تلقائي (حسب الموبايل)</option><option value="light">فاتح</option><option value="dark">داكن</option></select></div>
-  <div class="card"><h2>اسم العدّاد (الجهاز ده)</h2><input id="cn" placeholder="مثال: أحمد" value="${esc((S.settings && S.settings.counter) || "")}"><p class="mut">بيتسجّل مع كل مسح علشان التقرير يبيّن مين عدّ إيه. <b>لازم يكون مختلف على كل تليفون</b> — لو اتكرر على جهازين، ممكن أرقام تضيع والأجهزة تختلف في الإجمالي.</p><p class="mut" style="font-size:9pt">معرّف الجهاز: <span dir="ltr">${esc(DEVID.slice(0, 6))}</span></p></div>
+  <div class="card"><h2>اسم العدّاد (الجهاز ده)</h2><input id="cn" placeholder="مثال: أحمد" value="${esc((S.settings && S.settings.counter) || "")}"><p class="mut">بيتسجّل مع كل مسح علشان التقرير يبيّن مين عدّ إيه. <b>لازم يكون مختلف على كل تليفون</b> — لو اتكرر على جهازين، أرقام الاتنين هتتجمع (مش هتتدوّب).</p><p class="mut" style="font-size:9pt">معرّف الجهاز: <span dir="ltr">${esc(DEVID.slice(0, 6))}</span></p></div>
   <div class="card"><h2>دمج جرد من جهاز تاني</h2><details><summary>الدمج بيشتغل إزاي؟</summary><p class="mut">اختار ملف النسخة الاحتياطية من تليفون زميلك. بيتضاف اللي مش موجود عندك بس، ومفيش حاجة بتتمسح أو تتغير. لو دمجت نفس الملف تاني مفيش أي تغيير.</p></details>
    <label class="b" style="margin:0;text-align:center">دمج ملف جرد<input type="file" id="mg" accept=".json" multiple class="hide"></label><div id="mgres" style="margin-top:8px"></div></div>
   <div class="card"><h2>مسح البيانات</h2><p class="mut">المسح بيتم على الجهاز ده. لو المزامنة شغالة، المسح بيتبعت للسيرفر وبيوصل لكل الأجهزة اللي عليها نفس كود الفريق (بعد ما كل جهاز يزامن). نزّل نسخة احتياطية الأول.</p><div class="row"><button class="b red" id="c1">مسح عمليات الجرد فقط</button><button class="b red" id="c2">مسح كل شيء</button></div></div>
@@ -6412,7 +6445,7 @@ function loadSync() {
     if (tab === "data") syncCard();
   };
   const s = document.createElement("script");
-  s.src = "fb-config.js?v=" + APP_VER.replace(/^v/, "");
+  s.src = "fb-config.js?v=47.11";
   s.onerror = fail;
   s.onload = () => {
     if (!window.FB_CONFIG) {
@@ -6420,7 +6453,7 @@ function loadSync() {
       return;
     }
     const f = document.createElement("script");
-    f.src = "fb.js?v=" + APP_VER.replace(/^v/, "");
+    f.src = "fb.js?v=47.11";
     f.onerror = fail;
     f.onload = () => {
       SY.load = "ok";
