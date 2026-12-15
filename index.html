@@ -2146,7 +2146,6 @@ function vManual() {
         (mUnit === UNIT_NONE ? !unitOf(r) : unitOf(r) === mUnit)) &&
       (!mNC || r.nc),
   ).sort(matchSort(qq));
-  window.__rpt = { rows: rs, loc: rLoc, task: rTask || "" };
   const done = all.filter((r) => r.hasCount).length,
     pct = all.length ? Math.round((done / all.length) * 100) : 0;
   const ncs = all.filter((r) => r.nc).length;
@@ -2309,8 +2308,6 @@ function vManual() {
         });
     },
   );
-  const rptpr = document.querySelector("#rptpr");
-  if (rptpr) rptpr.onclick = () => printSiteReport();
   document.querySelectorAll(".qin").forEach((inp) => {
     inp.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
@@ -2411,7 +2408,6 @@ function vReports() {
               : r.status === rFilter)) &&
       (!rCat || r.cat === rCat),
   ).sort(matchSort(qq));
-  window.__rpt = { rows: rs, loc: rLoc, task: rTask || "" };
   const gs = cats.map((c) => ({
     c,
     s: summary(all.filter((r) => r.cat === c)),
@@ -2593,8 +2589,10 @@ function vReports() {
       rLimit += 300;
       vReports();
     };
+  window.__rpt = { rows: rs, loc: rLoc, task: rTask || "" };
   $("#xl").onclick = () => exportReport([rLoc], rTask || null);
   $("#xa").onclick = () => exportReport(locs, null);
+  if ($("#rptpr")) $("#rptpr").onclick = () => printSiteReport();
   if ($("#aud")) $("#aud").onclick = () => go("audit");
 }
 /* ---------- reveal log ---------- */
@@ -4310,7 +4308,10 @@ async function readXlInner(e) {
   const idx = new Map();
   let badFiles = 0,
     rowsSeen = 0,
-    tooBig = 0;
+    tooBig = 0,
+    readErr = "",
+    firstHdr = "",
+    noCode = 0;
   const MAXBYTES = 20 * 1024 * 1024;
   try {
     for (const f of files) {
@@ -4381,6 +4382,7 @@ async function readXlInner(e) {
         } else wb = XLSX.read(buf, { type: "array" });
       } catch (_e) {
         wb = null;
+        if (!readErr) readErr = String((_e && _e.message) || _e || "").slice(0, 160);
       }
       if (!wb || !wb.SheetNames || !wb.SheetNames.length) {
         badFiles++;
@@ -4392,6 +4394,10 @@ async function readXlInner(e) {
           defval: "",
         });
         rowsSeen += a.length;
+        if (!firstHdr && a.length) {
+          const hr0 = a.find((r) => r.some((x) => String(x == null ? "" : x).trim()));
+          if (hr0) firstHdr = hr0.map((x) => String(x == null ? "" : x).trim()).filter(Boolean).slice(0, 14).join(" | ");
+        }
         if (!a.length) continue;
         const hi = a.findIndex((r) => {
           const m = mapHeaders(r);
@@ -4413,9 +4419,11 @@ async function readXlInner(e) {
             : "";
         if (m.loc === undefined) noloc++;
         for (const r of a.slice(hi + 1)) {
-          const code = String(r[m.code]).trim();
+          let code = String(r[m.code] == null ? "" : r[m.code]).trim().replace(/^'+/, "");
+          if (/^-?\d+\.0+$/.test(code)) code = code.replace(/\.0+$/, "");
           if (!code) {
             skipped++;
+            noCode++;
             continue;
           }
           const L =
@@ -4477,9 +4485,18 @@ async function readXlInner(e) {
       else if (sheets > 0)
         msg = "الملف مفيهوش أصناف — العناوين تمام بس مفيش صفوف تحتها.";
       else if (badFiles === files.length || rowsSeen === 0)
-        msg = "تعذر قراءة الملف — اتأكد إنه ملف إكسل سليم.";
+        msg =
+          "تعذر قراءة الملف — " +
+          (readErr ? "السبب: " + readErr : "الملف مش مقروء كإكسل") +
+          " · الملفات: " + files.map((f) => f.name).join("، ") +
+          " · الصفوف اللي اتقرت: " + fmt(rowsSeen) +
+          (noCode ? " · صفوف من غير كود: " + fmt(noCode) : "") +
+          ". لو الملف .xls قديم أو CSV بترميز غريب، افتحه في إكسل واحفظه .xlsx وجرّب تاني.";
       else
-        msg = `لم أجد أعمدة "كود البند" و"الرصيد الدفتري/الكمية" في الملف. راجع العناوين أو حمّل النموذج.`;
+        msg =
+          `لم أجد أعمدة "كود البند" و"الرصيد الدفتري/الكمية" في الملف.` +
+          (firstHdr ? ` العناوين اللي لقيتها: ${esc(firstHdr)}.` : "") +
+          ` راجع العناوين أو حمّل النموذج.`;
       $("#prev").innerHTML = `<p style="color:var(--bad)">${msg}</p>`;
       return;
     }
@@ -8048,8 +8065,12 @@ function statLine() {
   var bits = [];
   var revTxt = rev === 1 ? "حركة واحدة محتاجة مراجعة" : (rev === 2 ? "حركتان محتاجتان للمراجعة" : arN(rev, "move") + " محتاجة مراجعة");
   bits.push('<span class="' + (rev ? "hs-on" : "") + '">' + revTxt + "</span>");
-  bits.push('<span class="' + (gaps.code ? "hs-on" : "") + '" title="كود الصنف مش موجود في الدفتر خالص">' + arN(gaps.code, "code") + " مش في الدفتر</span>");
-  bits.push('<span class="' + (gaps.loc ? "hs-on" : "") + '" title="الصنف موجود في الدفتر بس ملوش رصيد في الموقع ده">' + arN(gaps.loc, "code") + " ملوش رصيد في الموقع</span>");
+  if (gaps.empty) {
+    bits.push('<span class="hs-warn" title="مفيش دفتر أصناف متحمّل على الجهاز ده، فمفيش مقارنة بالدفتر">الدفتر مش متحمّل — مفيش مقارنة بالدفتر</span>');
+  } else {
+    bits.push('<span class="' + (gaps.code ? "hs-on" : "") + '" title="كود الصنف مش موجود في الدفتر خالص">' + arN(gaps.code, "code") + " مش في الدفتر</span>");
+    bits.push('<span class="' + (gaps.loc ? "hs-on" : "") + '" title="الصنف موجود في الدفتر بس ملوش رصيد في الموقع ده">' + arN(gaps.loc, "code") + " ملوش رصيد في الموقع</span>");
+  }
   bits.push("<span>" + arN(act.length, "move") + "</span>");
   if (lastB) bits.push("<span>آخر استيراد " + fmtDate((lastB.at || "").slice(0, 10)) + "</span>");
   if (H.mode === "ls") bits.push('<span class="hs-warn">مخزن احتياطي (مفيش IndexedDB هنا)</span>');
@@ -8298,6 +8319,24 @@ function typeFromText(s) {
 
 function hdrSig(headers) { return fp16(headers.map(function (h) { return hnorm(h); }).join("\u0001")); }
 
+/* الخريطة المحفوظة ما تتستخدمش غير لو فيها الحقول الأساسية — غير كده بتتعاد من الأول */
+function mapOk(m) {
+  if (!m || typeof m !== "object") return false;
+  if (m.date == null) return false;
+  if (m.code == null && m.name == null) return false;
+  if (m.qty1 == null && m.qty2 == null) return false;
+  if (m.unit == null) return false;
+  return true;
+}
+function mapMissing(m) {
+  var miss = [];
+  if (!m || m.date == null) miss.push("التاريخ");
+  if (!m || (m.code == null && m.name == null)) miss.push("الكود أو اسم البند");
+  if (!m || (m.qty1 == null && m.qty2 == null)) miss.push("الكمية");
+  if (!m || m.unit == null) miss.push("الوحدة");
+  return miss;
+}
+
 function autoMap(headers) {
   var used = {}, m = {};
   var hn = headers.map(function (h) { return hnorm(h); });
@@ -8385,11 +8424,13 @@ function startImport(file) {
     var hi = pickHeaderRow(rows);
     var headers = (rows[hi] || []).map(function (h, i) { return nz(h) || ("عمود " + (i + 1)); });
     var sig = hdrSig(headers);
-    var saved = (H.meta.colmaps || {})[sig];
+    var savedRaw = (H.meta.colmaps || {})[sig];
+    var badSaved = !!(savedRaw && !mapOk(savedRaw));
+    var saved = badSaved ? null : savedRaw;
     var map = saved ? Object.assign({}, saved) : autoMap(headers);
     H.imp = {
       step: 2, fileName: r.name, size: r.size, wb: r.wb, names: names, sheet: sheet,
-      rows: rows, hi: hi, headers: headers, sig: sig, map: map, savedMap: !!saved,
+      rows: rows, hi: hi, headers: headers, sig: sig, map: map, savedMap: !!saved, badSaved: badSaved,
       parsed: null, defaultType: "", fileFp: fp16(r.name + "|" + r.size + "|" + rows.length + "|" + headers.join(",") + "|" + (rows[rows.length - 1] || []).join(","))
     };
     hasrView();
@@ -8406,6 +8447,7 @@ function changeSheet(name) {
   var headers = (rows[hi] || []).map(function (h, i) { return nz(h) || ("عمود " + (i + 1)); });
   var sig = hdrSig(headers);
   var saved = (H.meta.colmaps || {})[sig];
+  if (saved && !mapOk(saved)) { saved = null; }
   r.sheet = name; r.rows = rows; r.hi = hi; r.headers = headers; r.sig = sig;
   r.map = saved ? Object.assign({}, saved) : autoMap(headers);
   r.savedMap = !!saved; r.parsed = null;
@@ -8632,7 +8674,8 @@ function importMap(r) {
   return '<div class="card hsr-narrow"><h2>خريطة الأعمدة</h2>' +
     '<div class="mut">' + esc2(r.fileName) + " · " + (r.size / 1024).toFixed(0) + " كيلو · " + arN(r.rows.length, "row") + "</div>" +
     (r.names.length > 1 ? '<label>الشيت</label><select id="hsheet">' + r.names.map(function (n) { return '<option' + (n === r.sheet ? " selected" : "") + ">" + esc2(n) + "</option>"; }).join("") + "</select>" : "") +
-    (r.savedMap ? '<div class="hsr-ok">✓ اتستخدمت خريطة محفوظة لنفس رؤوس الأعمدة</div>' : '<div class="mut">اتعرّفت الأعمدة تلقائيًا — عدّل أي عمود مش مظبوط.</div>') +
+    (r.savedMap ? '<div class="hsr-ok">✓ اتستخدمت خريطة محفوظة لنفس رؤوس الأعمدة</div>'
+      : (r.badSaved ? '<div class="hsr-warn">الخريطة المحفوظة القديمة كانت ناقصة — اتعملت خريطة جديدة تلقائيًا.</div>' : '<div class="mut">اتعرّفت الأعمدة تلقائيًا — عدّل أي عمود مش مظبوط.</div>')) +
     '<div class="hsr-map">' + IFIELDS.map(function (f) {
       return '<div><label>' + f.ar + '</label><select data-f="' + f.k + '">' + opts(f.k) + "</select></div>";
     }).join("") + "</div>" +
@@ -8641,7 +8684,7 @@ function importMap(r) {
       '<option value="">— يستنتج من الإشارة —</option>' +
       TYPE_KEYS.map(function (k) { return '<option value="' + k + '"' + (r.defaultType === k ? " selected" : "") + ">" + tAr(k) + "</option>"; }).join("") +
     "</select>" +
-    '<div class="row" style="margin-top:10px"><button class="b" id="hprev">معاينة قبل الحفظ</button><button class="b sec" id="hcancel">إلغاء</button></div>' +
+    '<div class="row" style="margin-top:10px"><button class="b" id="hprev">معاينة قبل الحفظ</button><button class="b sec" id="hclrmap">مسح الخريطة المحفوظة</button><button class="b sec" id="hcancel">إلغاء</button></div>' +
     "</div>";
 }
 
@@ -8722,7 +8765,7 @@ function fltMoves() {
     if (f.type !== "all" && m.type !== f.type) return false;
     if (f.unit !== "all" && m.unitBase !== f.unit) return false;
     if (f.ref && hnorm(m.docRef).indexOf(hnorm(f.ref)) < 0) return false;
-    if (t && hnorm([m.code, m.name, m.docRef, m.note, m.note2, m.supplier].join(" ")).indexOf(t) < 0) return false;
+    if (t && !tokMatch(moveSearchTxt(m), f.text)) return false;
     if (f.locs.length) {
       var ok = sides(m).some(function (s) { return f.locs.indexOf(s.loc) >= 0; });
       if (!ok) return false;
@@ -9028,12 +9071,26 @@ function movesFiltered(q, from, to) {
 }
 /* البحث في كل الأعمدة النصية المستوردة — والباركود الأول لو موجود */
 var STC = {};
+/* تطبيع البحث: همزات/تاء/ياء + شيل «ال» التعريف + مسافات موحدة */
+function normTxt(v) {
+  return hnorm(v).replace(/(^|[\s\-\/|.,;:(])ال/g, "$1");
+}
+function qTokens(q) {
+  return normTxt(q).split(/\s+/).filter(function (x) { return x.length > 0; });
+}
+function tokMatch(hay, q) {
+  var toks = qTokens(q);
+  if (!toks.length) return true;
+  for (var i = 0; i < toks.length; i++) if (hay.indexOf(toks[i]) < 0) return false;
+  return true;
+}
+
 function moveSearchTxt(m) {
   var k = m.id || "";
   if (k && STC[k]) return STC[k];
   var bits = [m.barcode || "", m.code, m.name, m.docRef, m.docType, m.note, m.note2, m.supplier, m.loc, m.fromLoc, m.toLoc];
   if (m.raw) { var ks = Object.keys(m.raw); for (var i = 0; i < ks.length; i++) bits.push(m.raw[ks[i]]); }
-  var t = hnorm(bits.join(" "));
+  var t = normTxt(bits.join(" "));
   if (k) STC[k] = t;
   return t;
 }
@@ -9060,7 +9117,7 @@ function queryLines(moves, inside) {
     var loc = (m.type === "transfer")
       ? (m.fromLoc || m.toLoc || m.loc || "")
       : sd[0].loc;
-    if (inside && hnorm([m.code, m.name, m.docRef, loc, m.fromLoc, m.toLoc, m.note, m.note2, m.supplier].join(" ")).indexOf(hnorm(inside)) < 0) return;
+    if (inside && !tokMatch(moveSearchTxt(m), inside)) return;
     out.push({ m: m, loc: loc, q: Math.abs(Number(m.qty) || 0), unit: m.unitBase, price: Number(m.price) || 0 });
   });
   return out;
@@ -9403,8 +9460,8 @@ function viewDash() {
         kpi("عدد الأذون", fmtN(nDocs), "") +
         kpi("عدد التحويلات", fmtN(trN), "") +
         kpi("حركات فيها مشكلة", fmtN(errRowCount()), errRowCount() ? "hs-warnb" : "") +
-        kpi("صنف مش في الدفتر", fmtN(nNoBook), nNoBook ? "hs-warnb" : "") +
-        kpi("صنف ملوش رصيد في الموقع", fmtN(nNoLoc), nNoLoc ? "hs-warnb" : "") +
+        kpi(gaps.empty ? "صنف مش في الدفتر — الدفتر مش متحمّل" : "صنف مش في الدفتر", gaps.empty ? '<span class="mut">مش متاح</span>' : fmtN(nNoBook), (!gaps.empty && nNoBook) ? "hs-warnb" : "") +
+        kpi("صنف ملوش رصيد في الموقع", gaps.empty ? '<span class="mut">مش متاح</span>' : fmtN(nNoLoc), (!gaps.empty && nNoLoc) ? "hs-warnb" : "") +
         '<div class="hsr-k hsr-kwide"><b>' + unitChips((function () { var o = {}; Object.keys(byUnit).forEach(function (u) { o[u] = byUnit[u].q; }); return o; })()) + "</b><span>الكمية — لكل وحدة لوحدها</span></div>" +
         '<div class="hsr-k hsr-kwide"><b>' + valTxt + "</b><span>القيمة" + (priced ? "" : " — بدون معدّل") + "</span></div>" +
       "</div>" +
@@ -9534,8 +9591,8 @@ function viewBal() {
       '<div class="hsr-kpi hsr-even" style="grid-template-columns:repeat(4,minmax(0,1fr))">' +
         kpi("بنود×مواقع", fmtN(rows.length), "") +
         kpi("ليها حركة", fmtN(withMove), "") +
-        kpi("صنف مش في الدفتر", fmtN(noBook), noBook ? "hs-warnb" : "") +
-        kpi("صنف ملوش رصيد في الموقع", fmtN(noLoc), noLoc ? "hs-warnb" : "") +
+        kpi(bgaps.empty ? "صنف مش في الدفتر — الدفتر مش متحمّل" : "صنف مش في الدفتر", bgaps.empty ? '<span class="mut">مش متاح</span>' : fmtN(noBook), (!bgaps.empty && noBook) ? "hs-warnb" : "") +
+        kpi("صنف ملوش رصيد في الموقع", bgaps.empty ? '<span class="mut">مش متاح</span>' : fmtN(noLoc), (!bgaps.empty && noLoc) ? "hs-warnb" : "") +
       "</div>" +
       "<h2>التفصيل — " + arN(rows.length, "row") + " (بند×موقع)</h2>" +
       '<div class="hsr-list hsr-qcards">' + cards + "</div>" +
@@ -10083,6 +10140,39 @@ function wasteCard(moves) {
 }
 
 /* ---------- تقرير حصر ورق مستقل (للطباعة) — صفحات A4 مرقّمة بهيدر متكرر ---------- */
+/* صف واحد في تفصيل تقرير الحصر — مستخدم في الشاشة وفي الطباعة */
+function detRowHtml(m) {
+  var sd = sides(m);
+  var q = sd.reduce(function (s, x) { return s + Math.abs(x.q); }, 0);
+  return "<tr><td>" + fmtDate(m.date) + "</td><td>" + esc2(tAr(m.type)) + "</td><td>" + esc2(m.docRef || "—") + "</td>" +
+    "<td>" + esc2(m.type === "transfer" ? ((m.fromLoc || "—") + " ← " + (m.toLoc || "—")) : (moveLoc(m) || "—")) + "</td>" +
+    "<td>" + esc2(m.code || "—") + "</td><td>" + esc2(m.name || "") + "</td>" +
+    "<td>" + esc2(m.unitBase || "") + "</td><td><b>" + fmtN(q) + "</b></td>" +
+    "<td>" + esc2(moveParty(m) || "—") + "</td>" +
+    "<td>" + esc2(m.rowNo || "") + "</td></tr>";
+}
+
+/* بيكمّل صفوف التفصيل اللي مش معروضة على الشاشة، على دفعات، قبل الطباعة */
+function fillHarasDet() {
+  var tb = document.querySelector("#hsr-det-table tbody");
+  var all = window.__harasDet || [];
+  if (!tb || !all.length) return Promise.resolve();
+  if (tb.getAttribute("data-full") === "1") return Promise.resolve();
+  var note = document.getElementById("hsr-det-note");
+  var i = tb.querySelectorAll("tr").length;
+  return new Promise(function (res) {
+    function step() {
+      var end = Math.min(i + 400, all.length), html = "";
+      for (; i < end; i++) html += detRowHtml(all[i]);
+      tb.insertAdjacentHTML("beforeend", html);
+      if (note) note.textContent = "بنجهز الطباعة… " + Math.round((i / all.length) * 100) + "%";
+      if (i < all.length) setTimeout(step, 0);
+      else { tb.setAttribute("data-full", "1"); if (note) note.textContent = "كل الحركات (" + fmtN(all.length) + ") جاهزة للطباعة."; res(); }
+    }
+    step();
+  });
+}
+
 function viewHaras() {
   var moves = fltMoves();
   var A = aggOf(moves);
@@ -10114,19 +10204,16 @@ function viewHaras() {
     .sort(function (a, b) { return Math.abs(b.net) - Math.abs(a.net); }).slice(0, 15).map(function (it) {
     return "<tr><td>" + esc2(it.code || "—") + "</td><td>" + esc2(it.name || "") + "</td><td>" + esc2(it.loc || "") + "</td><td>" + esc2(it.unit || "") + "</td><td><b>" + fmtN(it.net) + "</b></td><td>" + fmtN(it.n) + "</td></tr>";
   }).join("");
-  var det = moves.slice().sort(function (a, b) {
+  var detAll = moves.slice().sort(function (a, b) {
     if (a.date !== b.date) return String(a.date || "").localeCompare(String(b.date || ""));
     return (a.rowNo || 0) - (b.rowNo || 0);
-  }).map(function (m) {
-    var sd = sides(m);
-    var q = sd.reduce(function (s, x) { return s + Math.abs(x.q); }, 0);
-    return "<tr><td>" + fmtDate(m.date) + "</td><td>" + esc2(tAr(m.type)) + "</td><td>" + esc2(m.docRef || "—") + "</td>" +
-      "<td>" + esc2(m.type === "transfer" ? ((m.fromLoc || "—") + " ← " + (m.toLoc || "—")) : (moveLoc(m) || "—")) + "</td>" +
-      "<td>" + esc2(m.code || "—") + "</td><td>" + esc2(m.name || "") + "</td>" +
-      "<td>" + esc2(m.unitBase || "") + "</td><td><b>" + fmtN(q) + "</b></td>" +
-      "<td>" + esc2(moveParty(m) || "—") + "</td>" +
-      "<td>" + esc2(m.rowNo || "") + "</td></tr>";
-  }).join("");
+  });
+  window.__harasDet = detAll;
+  var DET_CAP = 300;
+  var det = detAll.slice(0, DET_CAP).map(detRowHtml).join("");
+  var detMore = detAll.length > DET_CAP
+    ? '<div class="mut" id="hsr-det-note" style="margin-top:6px">معروض ' + fmtN(DET_CAP) + " من " + fmtN(detAll.length) + ' حركة — التفصيل الكامل بيطلع كامل في الطباعة، وكامل برضه في تصدير الإكسل.</div>'
+    : '<div class="mut" id="hsr-det-note" style="margin-top:6px">كل الحركات معروضة (' + fmtN(detAll.length) + ").</div>";
   return '' +
     '<div class="card hsr-noprint"><div class="hsr-qh"><b>تقرير حصر — للطباعة</b><span class="mut">صفحات A4 مرقّمة، هيدر متكرر، والتفصيل كامل — من غير أزرار ولا قوائم</span>' +
       '<span class="hsr-qhx"><button class="b sm" id="hprint">🖨 اطبع</button><button class="b sm sec" data-hv="ana">رجوع للتحليل</button></span></div></div>' +
@@ -10141,13 +10228,35 @@ function viewHaras() {
       '<h3>الإجماليات بالوحدة</h3><table class="hsr-t hsr-pt"><thead><tr><th>الوحدة</th><th>وارد</th><th>صادر</th><th>الصافي</th></tr></thead><tbody>' + (tot || '<tr><td colspan="4" class="mut">مفيش بيانات</td></tr>') + "</tbody></table>" +
       '<h3>حسب الموقع والوحدة</h3><table class="hsr-t hsr-pt"><thead><tr><th>الموقع</th><th>الوحدة</th><th>حركات</th><th>وارد</th><th>صادر</th><th>الصافي</th></tr></thead><tbody>' + (locT || '<tr><td colspan="6" class="mut">—</td></tr>') + "</tbody></table>" +
       '<h3>أكبر ١٥ بندًا حسب الموقع</h3><table class="hsr-t hsr-pt"><thead><tr><th>الكود</th><th>البند</th><th>الموقع</th><th>الوحدة</th><th>الصافي</th><th>حركات</th></tr></thead><tbody>' + (topT || '<tr><td colspan="6" class="mut">—</td></tr>') + "</tbody></table>" +
-      '<h3>تفصيل الحركات</h3><table class="hsr-t hsr-pt"><thead><tr><th>التاريخ</th><th>النوع</th><th>الإذن</th><th>الموقع</th><th>الكود</th><th>البند</th><th>الوحدة</th><th>الكمية</th><th>الجهة/المشروع</th><th>سطر</th></tr></thead><tbody>' + (det || '<tr><td colspan="9" class="mut">مفيش حركات</td></tr>') + "</tbody></table>" +
+      '<h3>تفصيل الحركات</h3><table class="hsr-t hsr-pt" id="hsr-det-table"><thead><tr><th>التاريخ</th><th>النوع</th><th>الإذن</th><th>الموقع</th><th>الكود</th><th>البند</th><th>الوحدة</th><th>الكمية</th><th>الجهة/المشروع</th><th>سطر</th></tr></thead><tbody>' + (det || '<tr><td colspan="10" class="mut">مفيش حركات</td></tr>') + "</tbody></table>" + detMore +
       '<div class="hsr-pfoot"><span>مصدر البيانات: تبويب «حصر وتحليل» — قراءة فقط من دفتر الجرد.</span><span>توقيع المسؤول: ..............................</span></div>' +
     "</div>";
 }
 
 /* تقسيم التقرير لصفحات A4 مرقّمة — هيدر وفوتر في كل صفحة */
-function paginatePrint() {
+/* تجهيز الطباعة على مراحل — التفصيل كامل والتاب ما يتجمّدش */
+function harasPrintFlow(btn) {
+  if (!btn || btn.getAttribute("data-busy") === "1") return;
+  var oldTxt = btn.textContent;
+  btn.setAttribute("data-busy", "1");
+  btn.textContent = "بنجهز الطباعة…";
+  var done = function () { btn.textContent = oldTxt; btn.removeAttribute("data-busy"); };
+  /* لو الصفحات اتقسمت قبل كده، رجّع الجدول الأصلي كامل الأول — عشان الطباعة تطلع كل الحركات مش الـ٣٠٠ اللي على الشاشة */
+  try {
+    var pw = document.querySelector(".hsr-print");
+    if (pw && pw.getAttribute("data-paged") === "1" && window.__harasPrintSrc) {
+      pw.outerHTML = window.__harasPrintSrc;
+      var np = document.querySelector(".hsr-print");
+      if (np) np.removeAttribute("data-paged");
+    }
+  } catch (e) {}
+  fillHarasDet().then(function () { return paginatePrint(); }).then(function () {
+    try { window.print(); } catch (e) {}
+    done();
+  }).catch(function () { done(); say("تعذّر تجهيز الطباعة"); });
+}
+
+async function paginatePrint() {
   var wrap = document.querySelector(".hsr-print");
   if (!wrap || wrap.getAttribute("data-paged") === "1") return;
   var ph = wrap.querySelector(".hsr-ph"), pf = wrap.querySelector(".hsr-pfoot");
@@ -10174,20 +10283,24 @@ function paginatePrint() {
     body.appendChild(t);
     return { t: t, tb: tb };
   }
+  var y = function () { return new Promise(function (r) { setTimeout(r, 0); }); };
   newPage();
-  src.forEach(function (el) {
+  for (var si = 0; si < src.length; si++) {
+    var el = src[si];
     if (el.tagName === "TABLE") {
       var cur = mkTable(el);
-      Array.prototype.slice.call(el.querySelectorAll("tbody tr")).forEach(function (tr) {
-        cur.tb.appendChild(tr.cloneNode(true));
+      var trs = el.querySelectorAll("tbody tr");
+      for (var i = 0; i < trs.length; i++) {
+        cur.tb.appendChild(trs[i].cloneNode(true));
         if (over()) {
           cur.tb.removeChild(cur.tb.lastChild);
           if (!cur.tb.children.length) body.removeChild(cur.t);
           newPage();
           cur = mkTable(el);
-          cur.tb.appendChild(tr.cloneNode(true));
+          cur.tb.appendChild(trs[i].cloneNode(true));
         }
-      });
+        if (i % 60 === 59) await y();
+      }
       if (!cur.tb.children.length) body.removeChild(cur.t);
     } else {
       body.appendChild(el.cloneNode(true));
@@ -10196,8 +10309,9 @@ function paginatePrint() {
         newPage();
         body.appendChild(el.cloneNode(true));
       }
+      await y();
     }
-  });
+  }
   var ns = wrap.querySelectorAll(".hsr-page-n");
   Array.prototype.forEach.call(ns, function (n, i) { n.textContent = "صفحة " + (i + 1) + " من " + ns.length; });
   wrap.setAttribute("data-paged", "1");
@@ -10838,10 +10952,13 @@ function hasrView() {
   else if (H.view === "analysis") body = viewAnalysis();
   else body = viewMoves();
   var app = $("#app");
-  if (H.view === "haras") setTimeout(function () { try { paginatePrint(); } catch (e) {} }, 60);
   if (!app) return;
   app.innerHTML = shell(body);
   bind();
+  if (H.view === "haras") {
+    /* الشاشة بتفتح بالتفصيل المحدود على طول — التقسيم لصفحات A4 بيحصل وقت الطباعة بس */
+    try { var pw = document.querySelector(".hsr-print"); if (pw) window.__harasPrintSrc = pw.outerHTML; } catch (e) {}
+  }
 }
 
 function bind() {
@@ -10947,6 +11064,17 @@ function bind() {
   if (hd) hd.onchange = function () { if (H.imp) { H.imp.defaultType = hd.value; H.imp.parsed = null; } };
   var hp = $("#hprev");
   if (hp) hp.onclick = function () { H.imp.step = 3; H.imp.parsed = null; hasrView(); };
+  var hcm = $("#hclrmap");
+  if (hcm) hcm.onclick = function () {
+    var r = H.imp; if (!r) return;
+    var maps = Object.assign({}, H.meta.colmaps || {});
+    delete maps[r.sig];
+    Store.setMeta("colmaps", maps).then(function () {
+      r.map = autoMap(r.headers); r.savedMap = false; r.badSaved = false; r.parsed = null;
+      say("اتمسحت الخريطة المحفوظة — اتعملت خريطة جديدة");
+      hasrView();
+    });
+  };
   var hc = $("#hcancel");
   if (hc) hc.onclick = function () { H.imp = null; hasrView(); };
   var hbk = $("#hback");
@@ -11024,7 +11152,7 @@ function bind() {
     }).catch(function () { say("مش قادر أفتح الكاميرا — اكتب الباركود في الخانة"); });
   };
   var hp = $("#hprint");
-  if (hp) hp.onclick = function () { try { paginatePrint(); } catch (e) {} try { window.print(); } catch (e) {} };
+  if (hp) hp.onclick = function () { harasPrintFlow(hp); };
 
   /* أسعار الأصناف */
   var ps = $("#psave");
@@ -11585,7 +11713,7 @@ function viewCard() {
       kpi("صادر", fmtN(outQ), "hs-out") +
       kpi("الصافي", fmtN(run), "") +
       kpi("آخر سعر", lastPrice ? fmtN(lastPrice) + " ج.م" : '<span class="mut">بدون سعر</span>', "") +
-      kpi("رصيد الدفتر" + (st.loc ? "" : " (كل المواقع)"), bookQty == null ? '<span class="mut">مش في الدفتر</span>' : fmtN(bookQty), "") +
+      kpi("رصيد الدفتر" + (st.loc ? "" : " (كل المواقع)"), bookQty == null ? (bookEmpty() ? '<span class="mut">الدفتر مش متحمّل</span>' : '<span class="mut">مش في الدفتر</span>') : fmtN(bookQty), "") +
       kpi("الفرق عن الدفتر", diff == null ? '<span class="mut">—</span>' : fmtN(diff), diff ? "hs-warnb" : "") +
     "</div>" +
     '<div class="hsr-note">الفرق = صافي حركات الحصر − رصيد الدفتر في نفس الموقع. فرق بين مصدرين، مش فرق جرد.' +
@@ -11980,12 +12108,15 @@ function partyRows() {
   var map = {};
   activeMoves().forEach(function (m) {
     if (m.type !== "issue") return;
-    var p = nz(m.party);
-    if (!p) return;
+    /* الجهة: خانة «الجهة/المشروع» ← «المورد» ← موقع مكتوب في الملاحظات. لو مفيش حاجة، بنتجمع تحت «بدون جهة» بدل ما الشاشة تفضل فاضية */
+    var p = nz(m.party) || nz(m.supplier) || moveParty(m) || "";
+    var src = nz(m.party) ? "الجهة/المشروع" : (nz(m.supplier) ? "المورد" : (p ? "الملاحظات" : "مفيش"));
+    if (!p) p = "بدون جهة مسجّلة في الشيت";
     var ub = m.unitBase || "غير محددة";
     var k = p;
-    if (!map[k]) map[k] = { party: p, qty: {}, n: 0, last: "", items: {} };
+    if (!map[k]) map[k] = { party: p, qty: {}, n: 0, last: "", items: {}, src: src };
     var r = map[k];
+    if (r.src !== src && src !== "مفيش") r.src = src;
     r.qty[ub] = (r.qty[ub] || 0) + (Math.abs(Number(m.qty)) || 0);
     r.n++;
     r.items[m.code] = 1;
@@ -11998,8 +12129,10 @@ function viewSubcon() {
   var rows = partyRows();
   var marks = scMarks();
   if (!rows.length) {
+    var iss = activeMoves().filter(function (m) { return m.type === "issue"; }).length;
     return '<div class="card">' + qh("مواد مقاولي الباطن", "صرف المواد للمقاولين ومتابعتها", printBtn("scprint", "اطبع")) +
-      '<div class="hsr-warn">مفيش جهات مسجلة على حركات الصرف. اكتب الجهة/المشروع على حركة الصرف (خانة «الجهة/المشروع») وهيظهر المقاول هنا.</div></div>';
+      '<div class="hsr-warn">مفيش حركات صرف خارجي أصلًا في البيانات المستوردة' + (iss ? " (" + fmtN(iss) + " حركة صرف)" : "") +
+      " — فمفيش جهات تتعرض. لو الشيت فيه عمود «الجهة/المشروع» أو «المورد» هيتقري تلقائي.</div></div>";
   }
   var isMarked = function (p) { return marks[p] != null ? !!marks[p] : /مقاول|باطن/.test(p); };
   var shown = rows.filter(function (r) { return isMarked(r.party); });
@@ -12009,6 +12142,12 @@ function viewSubcon() {
     return "<tr><td>" + esc2(r.party) + "</td><td>" + fmtN(r.n) + "</td><td>" + qtyTxt + "</td><td>" + fmtN(Object.keys(r.items).length) + "</td><td>" + (r.last ? fmtDate(r.last) : "—") + "</td>" +
       '<td><label class="hsr-chk"><input type="checkbox" class="sc-party" data-party="' + esc2(r.party) + '"' + (marked ? " checked" : "") + "> مقاول باطن</label></td></tr>";
   });
+  var noParty = rows.filter(function (r) { return r.party === "بدون جهة مسجّلة في الشيت"; })[0];
+  var noPartyNote = noParty
+    ? '<div class="hsr-warn" style="margin-top:8px">الشيت مفيهوش عمود «الجهة/المشروع» ولا «المورد» على حركات الصرف: ' + fmtN(noParty.n) +
+      " حركة صرف (" + Object.keys(noParty.qty).map(function (u) { return fmtT(noParty.qty[u]) + " " + esc2(u); }).join(" · ") +
+      "اتجمعت تحت «بدون جهة مسجّلة في الشيت». اكتب الجهة على الحركة (أو أضف عمود «الجهة/المشروع» في الشيت) وهيظهر المقاول هنا لوحده.</div>"
+    : "";
   var printRows = shown.map(function (r) {
     var qtyTxt = Object.keys(r.qty).map(function (u) { return fmtT(r.qty[u]) + " " + esc2(u); }).join(" · ");
     return "<tr><td>" + esc2(r.party) + "</td><td>" + fmtN(r.n) + "</td><td>" + qtyTxt + "</td><td>" + fmtN(Object.keys(r.items).length) + "</td><td>" + (r.last ? fmtDate(r.last) : "—") + "</td></tr>";
@@ -12016,6 +12155,7 @@ function viewSubcon() {
   return '' +
     '<div class="card">' + qh("مواد مقاولي الباطن", "صرف المواد لكل جهة، وعلّم اللي مقاول باطن", printBtn("scprint", "اطبع المقاولين")) +
       '<div class="hsr-kpi hsr-even" style="margin-top:10px">' + kpi("جهات", fmtN(rows.length), "") + kpi("مقاولي باطن", fmtN(shown.length), "") + kpi("حركات صرف لجهات", fmtN(rows.reduce(function (a, r) { return a + r.n; }, 0)), "") + "</div>" +
+      noPartyNote +
       hTable(["الجهة / المشروع", "حركات", "الكمية", "أصناف", "آخر صرف", "التصنيف"], body, "مفيش جهات") +
     "</div>" +
     hPrintCard("مواد مقاولي الباطن", "صرف مواد مقاولي الباطن", '<table class="hsr-t hsr-pt"><thead><tr><th>الجهة</th><th>حركات</th><th>الكمية</th><th>أصناف</th><th>آخر صرف</th></tr></thead><tbody>' + (printRows || '<tr><td colspan="5">—</td></tr>') + "</tbody></table>");
