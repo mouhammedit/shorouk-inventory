@@ -110,7 +110,7 @@ details[open] summary:before{content:"▾ "}
 }
 .rt table{max-width:100%}
 .rt th,.rt td{padding:6px 5px}
-.rt td:nth-child(2),.rt th:nth-child(2){max-width:none;min-width:230px;white-space:normal;line-height:1.35;overflow:visible;text-overflow:clip}.rt th.un,.rt td.un{min-width:96px;white-space:nowrap;font-weight:600}
+.rt td:nth-child(2),.rt th:nth-child(2){max-width:none;min-width:240px;white-space:normal;line-height:1.4;overflow:visible;text-overflow:clip}.rt th.un,.rt td.un{min-width:88px;white-space:nowrap;font-weight:600}.rt td:nth-child(1),.rt th:nth-child(1){white-space:nowrap}.rt td{padding-top:7px;padding-bottom:7px}
 @media(max-width:520px){.rt table{font-size:11.5px}
 .qin{width:72px;max-width:100%;padding:5px 4px;border:1px solid var(--bd);border-radius:6px;text-align:center;font:inherit;font-size:12px;background:var(--inp);color:var(--tx)}.pin{width:72px;max-width:100%;padding:5px 4px;border:1px solid var(--bd);border-radius:6px;text-align:center;font:inherit;font-size:12px;background:var(--inp);color:var(--tx)}
 .qin:focus{outline:2px solid var(--pri2);outline-offset:-1px}
@@ -2146,6 +2146,7 @@ function vManual() {
         (mUnit === UNIT_NONE ? !unitOf(r) : unitOf(r) === mUnit)) &&
       (!mNC || r.nc),
   ).sort(matchSort(qq));
+  window.__rpt = { rows: rs, loc: rLoc, task: rTask || "" };
   const done = all.filter((r) => r.hasCount).length,
     pct = all.length ? Math.round((done / all.length) * 100) : 0;
   const ncs = all.filter((r) => r.nc).length;
@@ -2308,6 +2309,8 @@ function vManual() {
         });
     },
   );
+  const rptpr = document.querySelector("#rptpr");
+  if (rptpr) rptpr.onclick = () => printSiteReport();
   document.querySelectorAll(".qin").forEach((inp) => {
     inp.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
@@ -2408,6 +2411,7 @@ function vReports() {
               : r.status === rFilter)) &&
       (!rCat || r.cat === rCat),
   ).sort(matchSort(qq));
+  window.__rpt = { rows: rs, loc: rLoc, task: rTask || "" };
   const gs = cats.map((c) => ({
     c,
     s: summary(all.filter((r) => r.cat === c)),
@@ -2460,13 +2464,13 @@ function vReports() {
          `<button class="b sm ${rFilter === f[0] ? "" : "sec"}" data-f="${f[0]}">${f[1]}</button>`,
      )
      .join("")}</div>
-   <div class="scroll rt"><table><tr><th>الكود</th><th>البند</th><th>التصنيف</th><th>الرصيد الدفتري</th><th>الكمية المجرودة</th><th>السعر</th><th class="un">الوحدة</th><th>زيادة</th><th>عجز</th><th>الحالة</th><th>العدّاد</th></tr>
+   <div class="scroll rt"><table><tr><th>الكود</th><th>البند</th><th class="un">الوحدة</th><th>التصنيف</th><th>الرصيد الدفتري</th><th>الكمية المجرودة</th><th>زيادة</th><th>عجز</th><th>الحالة</th><th>العدّاد</th></tr>
    ${
      rs
        .slice(0, rLimit)
        .map(
          (r) =>
-           `<tr><td>${r.nc ? `<span class="tag t-nc">بدون كود</span>` : esc(r.code)}</td><td>${esc(r.name)}</td><td>${esc(r.cat)}</td><td>${r.hasBook ? fmt(r.book) : ""}</td><td><input class="qin" data-c="${esc(r.code)}" inputmode="decimal" autocomplete="off" value="${r.hasCount ? r.counted : ""}" placeholder="—"></td><td><input class="pin" data-c="${esc(r.code)}" inputmode="decimal" autocomplete="off" value="${r.price > 0 ? r.price : ""}" placeholder="—"></td><td class="un">${esc(r.unit || "")}</td><td dir="ltr">${r.hasBook && r.hasCount && r.diff > 1e-9 ? fmt(r.diff) : ""}</td><td dir="ltr">${r.hasBook && r.hasCount && r.diff < -1e-9 ? fmt(r.diff) : ""}</td><td>${tag(r.status)}</td><td>${
+           `<tr><td>${r.nc ? `<span class="tag t-nc">بدون كود</span>` : esc(r.code)}</td><td>${esc(r.name)}</td><td class="un">${esc(r.unit || "")}</td><td>${esc(r.cat)}</td><td>${r.hasBook ? fmt(r.book) : ""}</td><td><input class="qin" data-c="${esc(r.code)}" inputmode="decimal" autocomplete="off" value="${r.hasCount ? r.counted : ""}" placeholder="—"></td><td dir="ltr">${r.hasBook && r.hasCount && r.diff > 1e-9 ? fmt(r.diff) : ""}</td><td dir="ltr">${r.hasBook && r.hasCount && r.diff < -1e-9 ? fmt(r.diff) : ""}</td><td>${tag(r.status)}</td><td>${
              r.by
                ? Object.entries(r.by)
                    .map(([k, v]) => esc(k) + ": " + fmt(v))
@@ -2474,10 +2478,10 @@ function vReports() {
                : ""
            }${r.multi ? " ⚠" : ""}</td></tr>`,
        )
-       .join("") || `<tr><td colspan="11" class="mut">لا توجد نتائج</td></tr>`
+       .join("") || `<tr><td colspan="10" class="mut">لا توجد نتائج</td></tr>`
    }</table></div>
    ${rs.length > rLimit ? `<div class="row" style="margin-top:8px;align-items:center;gap:8px"><span class="mut">عرض ${rLimit} من ${rs.length} بند — التصدير يشمل كل البنود</span><button class="b sm sec" id="more">عرض المزيد</button></div>` : ""}
-   <div class="row" style="margin-top:10px"><button class="b" id="xl">تصدير هذا التقرير Excel</button><button class="b sec" id="xa">تصدير كل المواقع Excel</button></div></div>
+   <div class="row" style="margin-top:10px"><button class="b" id="xl">تصدير هذا التقرير Excel</button><button class="b sec" id="xa">تصدير كل المواقع Excel</button><button class="b sec" id="rptpr">🖨 طباعة التقرير</button></div></div>
   <div class="card"><div class="hrow"><h2>سجل المراقبة</h2><span class="tag t-none">${fmt((S.reveals || []).length)}</span></div>
    <div class="mut" style="margin-top:6px">كل مرة حد يفتح فيها الرصيد الدفتري بتتسجل هنا: مين، وامتى، وأنهي موقع ومهمة. ومسح بند مضاف بالإيد بيتسجل كمان. السجل بيتزامن مع كل الأجهزة.</div>
    <div class="row" style="margin-top:10px"><button class="b sec" id="aud">فتح السجل</button></div></div>`;
@@ -2745,6 +2749,55 @@ function paginate(rs, top, head, extra, row, sigHtml, cols) {
   });
   return { pages, pads, blank };
 }
+
+function printSiteReport() {
+  var d = window.__rpt || {};
+  var rows = (d.rows || []).slice();
+  if (!rows.length) { toast("مفيش بنود في التقرير"); return; }
+  var dd = new Date(), p2 = function (n) { return String(n).padStart(2, "0"); };
+  var dayStr = p2(dd.getDate()) + "/" + p2(dd.getMonth() + 1) + "/" + dd.getFullYear();
+  var COLS = 8;
+  var statusTxt = function (s) { try { return tag(s).replace(/<[^>]+>/g, "").trim(); } catch (e) { return ""; } };
+  var head = '<tr class="hr"><td>الكود</td><td>البند</td><td>الوحدة</td><td>التصنيف</td><td>الرصيد الدفتري</td><td>الكمية المجرودة</td><td>الفرق</td><td>الحالة</td></tr>';
+  var row = function (r) {
+    var unit = "";
+    try { unit = unitOf(r) || ""; } catch (e) { unit = r.unit || ""; }
+    var diff = r.hasBook && r.hasCount && Math.abs(r.diff) > 1e-9 ? fmt(r.diff) : "";
+    return "<tr><td dir=\"ltr\">" + (r.nc ? "بدون كود" : esc(r.code)) + "</td><td>" + esc(r.name) + "</td><td>" + esc(unit) + "</td><td>" + esc(r.cat || "") + "</td><td>" + (r.hasBook ? fmt(r.book) : "") + "</td><td>" + (r.hasCount ? fmt(r.counted) : "") + "</td><td dir=\"ltr\">" + diff + "</td><td>" + esc(statusTxt(r.status)) + "</td></tr>";
+  };
+  var top = '<div class="ph"><img class="plogo" src="' + ((document.querySelector("header .hd img") || {}).src || "") + '" alt=""><div class="pht"><div class="ph1">الشروق للهندسة والتجارة والمقاولات — قسم المخازن</div>' +
+    '<div class="ph2">تقرير الجرد الفعلي — الموقع</div>' +
+    '<div class="ph3">الموقع: <b>' + esc(d.loc || "") + "</b> — التاريخ: " + dayStr + " — عدد البنود: " + fmt(rows.length) + "</div></div></div>";
+  var sigHtml = '<div class="sig"><span>أمين المخزن: ..................................</span><span>المراجع: ..................................</span><span>مدير المخازن: ..................................</span></div>';
+  var pg = paginate(rows, top, head, [], row, sigHtml, COLS);
+  var chunks = pg.pages.map(function (a) { return a.map(function (i) { return rows[i]; }); });
+  var starts = [], s = 0;
+  pg.pages.forEach(function (a) { starts.push(s); s += a.length; });
+  var oldCss = document.getElementById("rptpcss");
+  if (!oldCss) {
+    oldCss = document.createElement("style");
+    oldCss.id = "rptpcss";
+    oldCss.textContent = "#printarea table.rptp td:nth-child(1){width:62px;white-space:nowrap}#printarea table.rptp td:nth-child(2){width:32%;white-space:normal;line-height:1.25}#printarea table.rptp td:nth-child(3){width:52px}#printarea table.rptp td:nth-child(4){width:80px}#printarea table.rptp td:nth-child(5),#printarea table.rptp td:nth-child(6){width:68px}#printarea table.rptp td:nth-child(7){width:52px}#printarea table.rptp td:nth-child(8){width:58px}";
+    document.head.appendChild(oldCss);
+  }
+  var old = document.getElementById("printarea");
+  if (old) old.remove();
+  var el = document.createElement("div");
+  el.id = "printarea";
+  el.dir = "rtl";
+  el.innerHTML = chunks.map(function (ch, ci) {
+    return '<div class="pg">' + top +
+      "<table class=\"rptp\"><tbody>" + head + ch.map(function (r, k) { return row(r, starts[ci] + k + 1); }).join("") +
+      pg.blank.repeat(pg.pads[ci]) + "</tbody></table>" + (ci === chunks.length - 1 ? sigHtml : "") +
+      '<div class="pf"><span>صفحة ' + (ci + 1) + " من " + chunks.length + "</span></div></div>";
+  }).join("");
+  document.body.appendChild(el);
+  try { window.print(); } catch (e) {}
+  var rm = function () { var x = document.getElementById("printarea"); if (x) x.remove(); window.removeEventListener("afterprint", rm); };
+  window.addEventListener("afterprint", rm);
+  setTimeout(rm, 60000);
+}
+
 function buildPrint(withBook, blankMode) {
   const loc = mLoc || locations()[0] || "";
   if (!loc) return false;
@@ -7564,6 +7617,7 @@ var TYPES = {
   transfer:  { ar: "تحويل",        dir: "both" },
   issue:     { ar: "صرف / استهلاك", dir: "out" },
   retSite:   { ar: "مرتجع من موقع", dir: "in" },
+  retSweep:  { ar: "تمشيط موقع",    dir: "in" },
   retVendor: { ar: "مرتجع لمورد",   dir: "out" },
   adjust:    { ar: "تسوية / هالك",  dir: "out" },
   opening:   { ar: "أول المدة",     dir: "in" },
@@ -7691,6 +7745,17 @@ function parseDate(v) {
     if (M < 1 || M > 12 || D < 1 || D > 31) return "";
     return Y + "-" + p2(M) + "-" + p2(D);
   }
+  var AR_M = { "يناير": 1, "فبراير": 2, "مارس": 3, "ابريل": 4, "أبريل": 4, "مايو": 5, "يونيو": 6, "يونيه": 6, "يوليو": 7, "يوليه": 7, "اغسطس": 8, "أغسطس": 8, "اغسطس": 8, "سبتمبر": 9, "اكتوبر": 10, "أكتوبر": 10, "نوفمبر": 11, "ديسمبر": 12 };
+  var am = /^(\d{1,2})[\/\-.\s]+([^\d\/\-.]{3,12}?)[\/\-.\s]+(\d{2,4})$/.exec(t.trim());
+  if (am) {
+    var mname = am[2].replace(/\s+/g, "").replace(/[\u0640\u064B-\u0652]/g, "");
+    var moAr = AR_M[mname] || 0;
+    if (moAr) {
+      var dAr = +am[1], yAr = +am[3];
+      var yA = yAr < 100 ? (yAr > 70 ? 1900 + yAr : 2000 + yAr) : yAr;
+      if (dAr >= 1 && dAr <= 31) return yA + "-" + p2(moAr) + "-" + p2(dAr);
+    }
+  }
   var m = /^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/.exec(t);
   if (m) {
     var a = +m[1], b = +m[2], c = +m[3], dd = a, mo = b;
@@ -7704,17 +7769,18 @@ function parseDate(v) {
 
 /* ---------- 3) قاموس الوحدات ---------- */
 var UNIT_ALIAS = {
-  "م3": "م3", "م³": "م3", "م^3": "م3", "متر مكعب": "م3", "مترمكعب": "م3", "م3.": "م3",
+  "م3": "م3", "م³": "م3", "م^3": "م3", "متر مكعب": "م3", "مترمكعب": "م3", "م3.": "م3", "متر3": "م3", "متر 3": "م3",
   "متر مكعبه": "م3", "m3": "م3", "m³": "م3", "cbm": "م3", "cum": "م3",
-  "م2": "م2", "م²": "م2", "متر مسطح": "م2", "متر مربع": "م2", "مترمربع": "م2", "m2": "م2", "sm": "م2",
-  "م": "م", "متر": "م", "متر طولي": "م", "متر طول": "م", "م.ط": "م", "متر ط": "م", "m": "م", "ml": "م", "rmt": "م", "ل.م": "م",
+  "م2": "م2", "م²": "م2", "متر مسطح": "م2", "متر مربع": "م2", "مترمربع": "م2", "متر مريع": "م2", "م2.": "م2", "m2": "م2", "sm": "م2",
+  "م": "م", "متر": "م", "متر طولي": "م", "متر طول": "م", "م.ط": "م", "م,ط": "م", "متر ط": "م", "مت طولي": "م", "مت طولى": "م", "متر طولى": "م", "m": "م", "ml": "م", "rmt": "م", "ل.م": "م",
   "كجم": "كجم", "كيلو": "كجم", "كيلوجرام": "كجم", "كيلو جرام": "كجم", "كج": "كجم", "kg": "كجم", "kgs": "كجم",
   "طن": "طن", "طن مترى": "طن", "طن متري": "طن", "ton": "طن", "tonne": "طن", "t": "طن",
   "عدد": "عدد", "حبه": "عدد", "حبة": "عدد", "قطعه": "عدد", "قطعة": "عدد", "قطع": "عدد", "وحده": "عدد", "وحدة": "عدد",
   "pcs": "عدد", "pc": "عدد", "no": "عدد", "nos": "عدد", "ea": "عدد",
   "لفه": "لفة", "لفة": "لفة", "roll": "لفة", "coil": "لفة", "كويل": "لفة",
   "لتر": "لتر", "liter": "لتر", "litre": "لتر", "ltr": "لتر", "l": "لتر",
-  "شيكاره": "شيكارة", "شيكارة": "شيكارة", "كيس": "شيكارة", "bag": "شيكارة",
+  "شيكاره": "شيكارة", "شيكارة": "شيكارة", "شكاير": "شيكارة", "شيكاير": "شيكارة", "كيس": "شيكارة", "bag": "شيكارة",
+  "بستله": "بستلة", "بستلة": "بستلة", "بكره": "بكرة", "بكرة": "بكرة", "علبه": "علبة", "علبة": "علبة",
   "لوح": "لوح", "الواح": "لوح", "ألواح": "لوح", "sheet": "لوح",
   "ماسوره": "ماسورة", "ماسورة": "ماسورة", "pipe": "ماسورة",
   "صفيحه": "صفيحة", "صفيحة": "صفيحة", "برميل": "برميل", "برميله": "برميل",
@@ -8119,6 +8185,8 @@ function detailHtml(id) {
       kv("وقت التسجيل", new Date(m.createdAt || 0).toLocaleString("ar-EG")) +
       (m.reason ? kv("سبب آخر تعديل", m.reason) : "") +
       (m.note ? kv("ملاحظات", m.note) : "") +
+      (m.note2 ? kv("ملاحظات ٢", m.note2) : "") +
+      (m.supTag ? kv("وسم", m.supTag) : "") +
     "</div>" +
     (rs ? '<div style="margin-top:8px">' + rs + "</div>" : "") +
     raw +
@@ -8210,6 +8278,8 @@ var IFIELDS = [
   { k: "docType", ar: "نوع المستند", syn: ["نوع الاذن", "نوع الإذن", "نوع المستند", "نوع المستند/الاذن"] },
   { k: "type", ar: "نوع الحركة", syn: ["نوع الحركة", "نوع الحركه", "النوع", "الحركه", "الحركة", "type"] },
   { k: "note", ar: "ملاحظات", syn: ["ملاحظات", "ملاحظه", "ملاحظة", "تعليق", "ملحوظه", "note", "notes", "remark"] },
+  { k: "note2", ar: "ملاحظات ٢", syn: [] },
+  { k: "supplier", ar: "المورد", syn: ["المورد", "مورد", "supplier", "vendor"] },
   { k: "price", ar: "السعر", syn: ["السعر", "سعر الوحده", "سعر الوحدة", "سعر", "price"] }
 ];
 
@@ -8231,26 +8301,43 @@ function hdrSig(headers) { return fp16(headers.map(function (h) { return hnorm(h
 function autoMap(headers) {
   var used = {}, m = {};
   var hn = headers.map(function (h) { return hnorm(h); });
-  IFIELDS.forEach(function (f) {
-    var found = -1;
-    for (var i = 0; i < f.syn.length && found < 0; i++) {
-      var s = hnorm(f.syn[i]);
-      for (var j = 0; j < hn.length; j++) {
-        if (used[j]) continue;
-        if (hn[j] === s) { found = j; break; }
-      }
+  /* «كمية» و«الكمية» نفس الحاجة: نشيل «ال» التعريف من الطرفين قبل المقارنة */
+  var hs = hn.map(function (h) { return h.replace(/^ال/, ""); });
+  function find(f) {
+    var found = -1, i, j;
+    for (i = 0; i < f.syn.length && found < 0; i++) {
+      var s1 = hnorm(f.syn[i]).replace(/^ال/, "");
+      for (j = 0; j < hs.length; j++) { if (used[j]) continue; if (hs[j] === s1) { found = j; break; } }
     }
     if (found < 0) {
-      for (var i2 = 0; i2 < f.syn.length && found < 0; i2++) {
-        var s2 = hnorm(f.syn[i2]);
+      for (i = 0; i < f.syn.length && found < 0; i++) {
+        var s2 = hnorm(f.syn[i]).replace(/^ال/, "");
         if (s2.length < 4) continue;
-        for (var j2 = 0; j2 < hn.length; j2++) {
-          if (used[j2]) continue;
-          if (hn[j2] && hn[j2].indexOf(s2) >= 0) { found = j2; break; }
-        }
+        for (j = 0; j < hs.length; j++) { if (used[j]) continue; if (hs[j] && hs[j].indexOf(s2) >= 0) { found = j; break; } }
       }
     }
-    if (found >= 0) { m[f.k] = found; used[found] = 1; }
+    return found;
+  }
+  function field(k) { for (var i = 0; i < IFIELDS.length; i++) if (IFIELDS[i].k === k) return IFIELDS[i]; return null; }
+  IFIELDS.forEach(function (f) {
+    var found = find(f);
+    if (found < 0) return;
+    m[f.k] = found; used[found] = 1;
+    /* عمودين بنفس الاسم (كمية / كمية): الأول للحقل ده والتاني للحقل التوأم */
+    var base = hs[found], twinK = f.k === "qty1" ? "qty2" : (f.k === "qty2" ? "qty1" : (f.k === "note" ? "note2" : (f.k === "note2" ? "note" : "")));
+    if (!twinK) return;
+    var twin = field(twinK);
+    if (!twin || m[twinK] != null) return;
+    for (var j = 0; j < hs.length; j++) {
+      if (used[j] || hs[j] !== base) continue;
+      m[twinK] = j; used[j] = 1; break;
+    }
+  });
+  /* حقلين على نفس العمود ممنوع */
+  var seen = {};
+  Object.keys(m).forEach(function (k) {
+    if (seen[m[k]] != null) { delete m[k]; return; }
+    seen[m[k]] = k;
   });
   return m;
 }
@@ -8379,7 +8466,12 @@ function stepParse() {
     P.units[ub] = (P.units[ub] || 0) + 1;
     if (unit && hnorm(unit) !== hnorm(ub) && !P.unitNorm[hnorm(unit)]) P.unitNorm[hnorm(unit)] = ub;
     var fromLoc = nz(g(row, "fromLoc")), toLoc = nz(g(row, "toLoc")), loc = nz(g(row, "loc"));
-    var ty = typeFromText(g(row, "type")) || typeFromText(g(row, "docType"));
+    var ty = typeFromText(g(row, "docType")) || typeFromText(g(row, "type"));
+    /* الملاحظتين (عمودين بنفس الاسم) بيتجمعوا، والمورد اللي فيه «تعديل أكواد» بيتوسم */
+    var n1 = nz(g(row, "note")), n2 = nz(g(row, "note2")), sup = nz(g(row, "supplier"));
+    /* الملاحظتين بتتخزن كل واحدة في حقلها — مفيش دمج (قرار محمد ١٥/١٢) */
+    var supTag = /تعديل/.test(hnorm(sup)) ? "تعديل أكواد" : "";
+    if (ty === "retSite" && /تمشيط/.test(hnorm(n1 + " " + n2))) ty = "retSweep";
     var reasons = [];
     if (!ty) {
       if (fromLoc && toLoc && fromLoc !== toLoc) ty = "transfer";
@@ -8387,6 +8479,8 @@ function stepParse() {
       else ty = signed < 0 ? "issue" : "purchase";
       reasons.push("النوع اتحسب من الإشارة — راجعه");
     }
+    /* كمية سالبة في نوع وارد = تخفيض/تسوية صادرة، مش قيمة مطلقة داخلة */
+    if (signed < 0 && TYPES[ty] && TYPES[ty].dir === "in") { ty = "adjust"; reasons.push("كمية سالبة في نوع وارد — اتحسبت تسوية صادرة"); }
     if (!loc) loc = ty === "transfer" ? fromLoc : (TYPES[ty] && TYPES[ty].dir === "out" ? (fromLoc || toLoc) : (toLoc || fromLoc));
     if (ty === "transfer") {
       if (fromLoc && toLoc && fromLoc === toLoc) reasons.push("تحويل لموقع نفسه");
@@ -8406,9 +8500,9 @@ function stepParse() {
     P.seenFp[fp] = 1;
     P.parsed.push({
       type: ty, date: date, loc: loc, fromLoc: fromLoc, toLoc: toLoc,
-      code: code, name: name, qty: qty, qty1: has1 ? q1 : null, qty2: has2 ? q2 : null,
+      code: code, name: name, qty: qty, qty1: signed < 0 ? 0 : (has1 ? q1 : null), qty2: signed < 0 ? qty : (has2 ? q2 : null),
       unit: unit, unitBase: ub, docRef: nz(g(row, "docRef")), docType: nz(g(row, "docType")),
-      note: nz(g(row, "note")), price: qnum(g(row, "price")), raw: raw, fp: fp, rowNo: i + 1,
+      note: n1, note2: n2, supplier: sup, supTag: supTag, price: qnum(g(row, "price")), raw: raw, fp: fp, rowNo: i + 1,
       barcode: r.bcKey ? nz(raw[r.bcKey]) : "",
       status: reasons.length ? "review" : "ok", reasons: reasons, src: "import"
     });
@@ -8474,7 +8568,7 @@ function saveBatch() {
       id: uid16() + i.toString(36), type: p.type, date: p.date, loc: p.loc,
       fromLoc: p.fromLoc, toLoc: p.toLoc, code: p.code, name: p.name,
       qty: p.qty, qty1: p.qty1, qty2: p.qty2, unit: p.unit, unitBase: p.unitBase,
-      docRef: p.docRef, docType: p.docType, note: p.note, reason: "",
+      docRef: p.docRef, docType: p.docType, note: p.note, note2: p.note2 || "", supplier: p.supplier || "", supTag: p.supTag || "", reason: "",
       by: by, dev: devId(), createdAt: now, updatedAt: 0, rev: 0,
       linkedId: p.linkedWith ? "" : "", fp: p.fp, mergedFp: p.mergedFp || "", fileFp: P.fileFp, batchId: batchId,
       status: p.status, reasons: p.reasons || [], src: "import",
@@ -8628,7 +8722,7 @@ function fltMoves() {
     if (f.type !== "all" && m.type !== f.type) return false;
     if (f.unit !== "all" && m.unitBase !== f.unit) return false;
     if (f.ref && hnorm(m.docRef).indexOf(hnorm(f.ref)) < 0) return false;
-    if (t && hnorm([m.code, m.name, m.docRef, m.note].join(" ")).indexOf(t) < 0) return false;
+    if (t && hnorm([m.code, m.name, m.docRef, m.note, m.note2, m.supplier].join(" ")).indexOf(t) < 0) return false;
     if (f.locs.length) {
       var ok = sides(m).some(function (s) { return f.locs.indexOf(s.loc) >= 0; });
       if (!ok) return false;
@@ -8937,7 +9031,7 @@ var STC = {};
 function moveSearchTxt(m) {
   var k = m.id || "";
   if (k && STC[k]) return STC[k];
-  var bits = [m.barcode || "", m.code, m.name, m.docRef, m.docType, m.note, m.loc, m.fromLoc, m.toLoc];
+  var bits = [m.barcode || "", m.code, m.name, m.docRef, m.docType, m.note, m.note2, m.supplier, m.loc, m.fromLoc, m.toLoc];
   if (m.raw) { var ks = Object.keys(m.raw); for (var i = 0; i < ks.length; i++) bits.push(m.raw[ks[i]]); }
   var t = hnorm(bits.join(" "));
   if (k) STC[k] = t;
@@ -8966,7 +9060,7 @@ function queryLines(moves, inside) {
     var loc = (m.type === "transfer")
       ? (m.fromLoc || m.toLoc || m.loc || "")
       : sd[0].loc;
-    if (inside && hnorm([m.code, m.name, m.docRef, loc, m.fromLoc, m.toLoc, m.note].join(" ")).indexOf(hnorm(inside)) < 0) return;
+    if (inside && hnorm([m.code, m.name, m.docRef, loc, m.fromLoc, m.toLoc, m.note, m.note2, m.supplier].join(" ")).indexOf(hnorm(inside)) < 0) return;
     out.push({ m: m, loc: loc, q: Math.abs(Number(m.qty) || 0), unit: m.unitBase, price: Number(m.price) || 0 });
   });
   return out;
