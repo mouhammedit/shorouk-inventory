@@ -8638,8 +8638,11 @@ function saveBatch() {
     say("اتحفظت " + arN(moves.length, "move"));
   }).catch(function (e) {
     H.busy = "";
+    var msg = (e && e.message ? e.message : String(e || "خطأ"));
+    if (/quota|QuotaExceeded|storage/i.test(msg)) msg += " — مساحة التخزين على الجهاز مليانة. فضّي مساحة أو امسح استيراد قديم من إعدادات التبويب وجرّب تاني.";
+    try { if (H.imp) H.imp.err = msg; } catch (_e) {}
     hasrView();
-    say("⚠ الحفظ فشل — " + (e && e.message ? e.message : "خطأ"));
+    say("⚠ الحفظ فشل — " + msg);
   });
 }
 
@@ -8698,7 +8701,11 @@ function importPreview(r) {
   var un = Object.keys(P.unitNorm).map(function (k) { return esc2(k) + " ← " + esc2(P.unitNorm[k]); }).join(" · ");
   var types = Object.keys(P.byType).map(function (k) { return tAr(k) + ": " + P.byType[k]; }).join(" · ");
   var first = P.parsed.slice(0, 50);
-  return '<div class="card"><h2>معاينة قبل الحفظ</h2>' +
+  var svBar = '<div class="hsr-warn" style="font-weight:700;margin-bottom:8px">⚠ دي <u>معاينة بس</u> — لسه <u>مفيش أي حاجة اتخزنت</u>. لازم تدوس الزرار اللي تحت ده.</div>' +
+    '<div class="row" style="margin-bottom:10px"><button class="b" id="hsave">✓ استورد واحفظ ' + arN(P.parsed.length, "move") + " في مخزن الحصر</button></div>";
+  return '<div class="card"><h2>معاينة قبل الحفظ — لسه مفيش حفظ</h2>' +
+    svBar +
+    (r.err ? '<div class="hsr-warn" style="font-weight:700">⚠ الحفظ فشل: ' + esc2(r.err) + '</div>' : "") +
     '<div class="hsr-kpi">' +
       kpi("هيتحفظ", fmtN(P.parsed.length), "") +
       kpi("مستبعد", fmtN(Object.keys(P.skip).reduce(function (s, k) { return s + P.skip[k]; }, 0)), "") +
@@ -8716,16 +8723,22 @@ function importPreview(r) {
         '<span class="hb ' + (p.status === "review" ? "hb-rev" : "hb-ok") + '">' + (p.status === "review" ? "مراجعة" : "مقروء") + "</span></td></tr>";
     }).join("") : '<tr><td colspan="9" class="mut">مفيش صفوف صالحة</td></tr>') +
     "</tbody></table></div>" +
-    '<div class="row" style="margin-top:10px"><button class="b" id="hsave">استورد ' + arN(P.parsed.length, "move") + "</button>" +
+    '<div class="row" style="margin-top:10px"><button class="b" id="hsave2">✓ استورد واحفظ ' + arN(P.parsed.length, "move") + ' في مخزن الحصر</button>' +
     '<button class="b sec" id="hback">رجوع للأعمدة</button></div>' +
+    '<div class="hsr-note">مفيش حفظ غير لما تدوس الزرار. بعد الحفظ هتظهر شاشة «اتحفظ فعلًا» بعدد الحركات وعدد المواقع.</div>' +
     "</div>";
 }
 
 function importDone(r) {
   var d = r.done || {};
   var sk = d.skip ? Object.keys(d.skip).map(function (k) { return k + ": " + d.skip[k]; }).join(" · ") : "";
-  return '<div class="card"><h2>✓ الاستيراد خلص</h2>' +
-    '<div class="hsr-kpi">' + kpi("حركات", fmtN(d.n), "") + kpi("حركات فيها مشكلة", fmtN(d.rev), "") + kpi("تحويلات مربوطة", fmtN(d.linked || 0), "") + "</div>" +
+  var locsN = {}, anyLoc = 0;
+  (H.moves || []).forEach(function (m) { var l = moveLoc(m); if (l) { locsN[l] = 1; anyLoc++; } });
+  var locCount = Object.keys(locsN).length;
+  return '<div class="card"><h2>✓ اتحفظ فعلًا في مخزن الحصر</h2>' +
+    '<div class="hsr-ok" style="font-weight:700">الحركات دي دلوقتي متخزنة على الجهاز (' + fmtN((H.moves || []).length) + ' حركة في المخزن كله). لو الشاشة دي مش ظاهرة يبقى مفيش حفظ.</div>' +
+    '<div class="hsr-kpi">' + kpi("حركات", fmtN(d.n), "") + kpi("مواقع اتقريت", fmtN(locCount), "") + kpi("حركات فيها مشكلة", fmtN(d.rev), "") + kpi("تحويلات مربوطة", fmtN(d.linked || 0), "") + "</div>" +
+    (locCount <= 1 && d.n > 1 ? '<div class="hsr-warn" style="font-weight:700">⚠ كل الحركات على موقع واحد (' + esc2(Object.keys(locsN)[0] || "بدون موقع") + '). عمود «الموقع/المشروع» غالبًا اتقرا غلط — ارجع للأعمدة وتأكد إن «الموقع» = عمود المشروع في شيتك.</div>' : "") +
     (sk ? '<div class="hsr-note">اتستبعد — ' + esc2(sk) + "</div>" : "") +
     '<div class="row" style="margin-top:10px"><button class="b" id="htomoves">افتح الحركات</button><button class="b sec" id="htoana">افتح التحليل</button><button class="b sec" id="hnewimp">استيراد ملف تاني</button></div>' +
     "</div>" + settingsCard();
@@ -9351,6 +9364,7 @@ function viewQueryInner(step) {
       "</div>" +
       '<div class="hsr-note" style="margin-top:6px">اسم الملف: <b>' + esc2(fileName) + ".xlsx</b>" + (q.type === "all" ? " · بدون النوع" : "") + "</div>" +
     "</div>" +
+    qTypeCard(lines, q) +
     qTotalsCard(lines, q) +
     (q.mode === "board"
       ? '<div class="card"><div class="hsr-kpi">' +
@@ -9392,6 +9406,13 @@ function unitChips(obj) {
 }
 function viewDash() {
   var act = activeMoves();
+  if (!act.length) {
+    return '<div class="card"><div class="hsr-qh"><b>مخزن الحصر فاضي</b><span class="mut">مفيش حركات متخزنة على الجهاز</span></div>' +
+      '<div class="hsr-warn" style="font-weight:700">مفيش أي حركة في «حصر وتحليل» لسه. الاستيراد بيعرض معاينة الأول، والحفظ مبيحصلش غير لما تدوس «استورد واحفظ» في شاشة المعاينة.</div>' +
+      '<div class="row" style="margin-top:10px"><button class="b" data-hv="import">استيراد شيت الحصر</button></div>' +
+      '<div class="hsr-note">لو انت متأكد إنك استوردت قبل كده، يمكن التخزين اتمسح (مساحة الجهاز) أو الاستيراد ماوصلش لآخر خطوة — استورد تاني واتأكد إن شاشة «اتحفظ فعلًا» ظهرت.</div>' +
+      settingsCard() + '</div>';
+  }
   var lines = queryLines(act, "");
   var docs = {}, byUnit = {}, valSum = 0, priced = 0, unpriced = 0;
   var trN = 0, trQ = {}, rev = 0, noBook = {}, dates = [], byLoc = {};
@@ -11081,6 +11102,8 @@ function bind() {
   if (hbk) hbk.onclick = function () { H.imp.step = 2; hasrView(); };
   var hsv = $("#hsave");
   if (hsv) hsv.onclick = function () { saveBatch(); };
+  var hsv2 = $("#hsave2");
+  if (hsv2) hsv2.onclick = function () { saveBatch(); };
   var htm = $("#htomoves");
   if (htm) htm.onclick = function () { H.view = "moves"; H.imp = null; hasrView(); };
   var hta = $("#htoana");
@@ -11250,6 +11273,8 @@ function bind() {
   }
   var qmore = $("#qmore");
   if (qmore) qmore.onclick = function () { H.limit += 300; hasrView(); };
+  var qtex = $("#qtypeexp");
+  if (qtex) qtex.onclick = function () { try { exportQType(); } catch (e) { say("التصدير فشل: " + (e && e.message ? e.message : "")); } };
   var qexp = $("#qexp");
   if (qexp) qexp.onclick = function () {
     var stq = qState();
@@ -12396,6 +12421,90 @@ function qTotalsCard(lines, q) {
       }), "—") + restTxt;
   }
   return '<div class="card hsr-totcard">' + head + kpis + locTbl + "</div>";
+}
+
+
+/* ---------- ملخص الصنف حسب نوع الحركة (صرف / شراء / تحويل / هالك …) ---------- */
+var QT_ORDER = ["opening", "purchase", "purchaseMoved", "issue", "issueOut", "transferIn", "transferOut", "transfer", "retSite", "retSweep", "retVendor", "adjust", "other"];
+function qTypeRows(lines, q) {
+  var map = {};
+  var site = (q && q.loc) ? q.loc : "";
+  lines.forEach(function (l) {
+    var m = l.m, key = m.type || "other";
+    var dt = hnorm(m.docType || "");
+    /* شيت محمد بيكتب التحويل الوارد كـ«إضافة محولة» والصرف الخارجي كـ«صرف خارجي» — بنفصلهم عشان يبان «حولنا قد إيه» */
+    if (key === "purchase" && /محول/.test(dt)) key = "purchaseMoved";
+    if (key === "issue" && /خارج/.test(dt)) key = "issueOut";
+    if (key === "transfer" && site) {
+      var out = false;
+      try { out = sides(m).some(function (sd) { return sd.loc === site && sd.q < 0; }); } catch (e) {}
+      key = out ? "transferOut" : "transferIn";
+    }
+    var r = map[key] || (map[key] = { key: key, n: 0, docs: {}, units: {} });
+    r.n++;
+    r.docs[docKey(m)] = 1;
+    var u = l.unit || "غير محددة";
+    r.units[u] = (r.units[u] || 0) + Math.abs(Number(l.q) || 0);
+  });
+  var halk = { key: "halk", n: 0, docs: {}, units: {} };
+  lines.forEach(function (l) {
+    var t = hnorm((l.m.note || "") + " " + (l.m.note2 || ""));
+    if (!/هالك|مستهلك|تالف/.test(t)) return;
+    halk.n++; halk.docs[docKey(l.m)] = 1;
+    var u = l.unit || "غير محددة";
+    halk.units[u] = (halk.units[u] || 0) + Math.abs(Number(l.q) || 0);
+  });
+  var rows = QT_ORDER.filter(function (k) { return map[k]; }).map(function (k) { return map[k]; });
+  return { rows: rows, halk: halk.n ? halk : null, site: site };
+}
+function qTypeLabel(k) {
+  if (k === "purchaseMoved") return "إضافة محولة (وارد من مشروع تاني)";
+  if (k === "issueOut") return "صرف خارجي (لمقاول / خارج الشركة)";
+  if (k === "issue") return "صرف داخلي / استهلاك";
+  if (k === "transferIn") return "تحويل داخل الموقع (وارد)";
+  if (k === "transferOut") return "تحويل خارج الموقع (صادر)";
+  if (k === "transfer") return "تحويل (الطرفين)";
+  if (k === "halk") return "منها هالك (من الملاحظات)";
+  return tAr(k);
+}
+function qTypeCard(lines, q) {
+  if (!lines || !lines.length) return "";
+  var t = qTypeRows(lines, q);
+  window.__qtype = t;
+  var rowsHtml = t.rows.map(function (r) {
+    var qty = Object.keys(r.units).sort().map(function (u) { return fmtT(r.units[u]) + " " + esc2(u); }).join(" · ");
+    return "<tr><td><b>" + esc2(qTypeLabel(r.key)) + "</b></td><td>" + fmtN(r.n) + "</td><td>" + fmtN(Object.keys(r.docs).length) + "</td><td><b>" + qty + "</b></td></tr>";
+  }).join("");
+  var halkHtml = t.halk
+    ? "<tr><td>" + esc2(qTypeLabel("halk")) + "</td><td>" + fmtN(t.halk.n) + "</td><td>" + fmtN(Object.keys(t.halk.docs).length) + "</td><td>" +
+      Object.keys(t.halk.units).sort().map(function (u) { return fmtT(t.halk.units[u]) + " " + esc2(u); }).join(" · ") + "</td></tr>"
+    : "";
+  var sub = "الصنف: " + (q && q.text ? q.text : "كل الأصناف") + " · الموقع: " + (t.site || "كل المواقع") +
+    " · الفترة: " + ((q && q.from) ? q.from : "بداية الشيت") + " ← " + ((q && q.to) ? q.to : "آخر الشيت");
+  return '<div class="card hsr-typecard">' +
+    '<div class="hsr-qh"><b>ملخص حسب نوع الحركة</b><span class="mut">' + esc2(sub) + '</span>' +
+      '<span class="hsr-qhx"><button class="b sm sec" id="qtypeexp">⤓ صدّر الملخص إكسل</button></span></div>' +
+    '<div class="hsr-tw"><table class="hsr-t"><thead><tr><th>نوع الحركة</th><th>عدد الحركات</th><th>عدد الأذون</th><th>الكمية</th></tr></thead><tbody>' +
+      (rowsHtml || '<tr><td colspan="4" class="mut">مفيش حركات في الفترة دي</td></tr>') + halkHtml +
+    "</tbody></table></div>" +
+    '<div class="hsr-note">الكميات لكل وحدة لوحدها (مفيش جمع بين وحدات مختلفة). التحويل محسوب على اتجاهه بالنسبة للموقع المختار. «منها هالك» سطر إحصائي من الملاحظات ومش بيتجمع مع الصرف.</div>' +
+    "</div>";
+}
+function exportQType() {
+  var t = window.__qtype;
+  if (!t || !t.rows.length) { say("مفيش ملخص للتصدير"); return; }
+  var aoa = [["نوع الحركة", "عدد الحركات", "عدد الأذون", "الوحدة", "الكمية"]];
+  var add = function (r) {
+    Object.keys(r.units).sort().forEach(function (u) { aoa.push([qTypeLabel(r.key), r.n, Object.keys(r.docs).length, u, r.units[u]]); });
+  };
+  t.rows.forEach(add);
+  if (t.halk) add(t.halk);
+  var wb = XLSX.utils.book_new();
+  var ws = XLSX.utils.aoa_to_sheet(aoa);
+  XLSX.utils.book_append_sheet(wb, ws, "ملخص");
+  var out = XLSX.write(wb, { bookType: "xlsx", type: "array" });
+  saveBlob(new Blob([out], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "ملخص-نوع-الحركة.xlsx");
+  say("اتصدّر ملخص نوع الحركة");
 }
 
 /* =========================================================================
