@@ -1105,7 +1105,9 @@ function vScan() {
   const sc = report(t.loc, t.id),
     sm = summary(sc);
   const SB = showBook();
+  const _noCn = !me();
   $("#app").innerHTML = `
+  ${_noCn ? `<div class="card" id="cncard" style="border:2px solid var(--bad)"><h2 style="color:var(--bad)">⚠ اسم العدّاد مش متسجل</h2><p class="mut">من غير اسم العدّاد مفيش رقم جرد بيتحفظ — أي مسح هيتوه. اكتب اسمك دلوقتي (مرة واحدة على الجهاز ده):</p><div class="row"><input id="cnfix" placeholder="اسمك (مثال: محمد)"><button class="b" id="cnfixb">حفظ الاسم</button></div></div>` : ""}
   <div class="card"><div class="rowitem" style="border:0"><span style="display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end"><div><b>${esc(t.name)}</b><div class="mut">الموقع: ${esc(t.loc)}</div></div><button class="eye${SB ? " on" : ""}" id="eyeb" type="button" aria-pressed="${SB ? "true" : "false"}"><span class="eyet"><span class="eyek"></span></span><span class="eyel">${SB ? "الرصيد ظاهر" : "الرصيد مخفي"}</span></button></span>${statusTag(t.status)}</div>
    <div class="row" style="margin:8px 0 2px"><button class="b sec sm" id="gtbl">✍️ الجرد الفعلي من الجدول</button></div>
    <label>امسح أو اكتب كود البند (جهاز الباركود يعمل مباشرة في الخانة)</label>
@@ -1128,6 +1130,27 @@ function vScan() {
     rr.classList.remove("hide");
     if (h) h.appendChild(rr);
     paintScanMode();
+  }
+  if ($("#cnfixb")) {
+    const _sv = () => {
+      const v = (($("#cnfix") || {}).value || "").trim();
+      if (!v) {
+        toast("اكتب الاسم الأول");
+        return;
+      }
+      S.settings = S.settings || {};
+      S.settings.counter = v;
+      save();
+      toast("اتسجل اسم العدّاد: " + v);
+      vScan();
+    };
+    $("#cnfixb").onclick = _sv;
+    $("#cnfix").onkeydown = (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        _sv();
+      }
+    };
   }
   const inp = $("#code");
   inp.focus();
@@ -1480,8 +1503,21 @@ function addCount(t, code, name, qty, fromAuto, asSet) {
     return;
   }
   if (!me()) {
-    toast("اكتب اسم العدّاد الأول من تبويب البيانات");
-    return;
+    /* مفيش اسم عدّاد: نسأل في اللحظة، ونسجّل الاسم، ونكمّل الحفظ — مش نرمي الرقم */
+    let _nm = "";
+    try {
+      _nm = (window.prompt("اسم العدّاد مش متسجل — اكتب اسمك عشان الرقم يتحفظ:", "") || "").trim();
+    } catch (_e) {
+      _nm = "";
+    }
+    if (!_nm) {
+      toast("اسم العدّاد مطلوب — اكتبه من الكارت الأحمر فوق شاشة الجرد");
+      return;
+    }
+    S.settings = S.settings || {};
+    S.settings.counter = _nm;
+    save();
+    toast("اتسجل اسم العدّاد: " + _nm);
   }
   qty = r6(qty);
   if (!qOk(qty)) {
@@ -1788,9 +1824,9 @@ function vTasks() {
   $("#tl2").innerHTML = l.length
     ? l
         .map((t) => {
-          const rs = report(t.loc, t.id).filter((r) => r.hasCount);
+          const rs = report(t.loc, t.id);
           const n = S.counts.filter((c) => c.taskId === t.id).length;
-          return `<div class="rowitem" style="align-items:flex-start"><div><b>${esc(t.name)}</b> ${S.activeTask === t.id ? "⭐" : ""}${t.mode === "recount" ? ` <span class="tag t-none">جرد تاني</span>` : ""}${REPL.has(t.id) ? ` <span class="tag t-over">اتعوّض</span>` : ""}<div class="mut">${esc(t.loc)} - ${rs.length} بند - ${n} مسح</div></div><div class="pill">${statusTag(t.status)}<button class="b sm" data-a="${t.id}">اختيار</button><select data-s="${t.id}" style="width:auto;padding:5px">${Object.keys(
+          return `<div class="rowitem" style="align-items:flex-start"><div><b>${esc(t.name)}</b> ${S.activeTask === t.id ? "⭐" : ""}${t.mode === "recount" ? ` <span class="tag t-none">جرد تاني</span>` : ""}${REPL.has(t.id) ? ` <span class="tag t-over">اتعوّض</span>` : ""}<div class="mut">${esc(t.loc)} - ${fmt(rs.length)} بند - ${fmt(rs.filter((r) => r.hasCount).length)} اتجرد - ${fmt(n)} مسح</div></div><div class="pill">${statusTag(t.status)}<button class="b sm" data-a="${t.id}">اختيار</button><select data-s="${t.id}" style="width:auto;padding:5px">${Object.keys(
             TST,
           )
             .map(
@@ -4066,6 +4102,9 @@ function defLoc(sheetLoc, sheetCount, fileLoc) {
   return s && !generic ? s : fileLoc;
 }
 let pending = null;
+let lastImpFiles = "";
+let lastImpDup = 0;
+let lastImpDupCodes = [];
 function vData() {
   $("#app").innerHTML =
     `<div class="card"><h2>استيراد الرصيد الدفتري (Excel)</h2>
@@ -4296,8 +4335,10 @@ async function readXlInner(e) {
           files.length +
           " ملفات: " +
           files.map((f) => f.name).join("، ");
+  lastImpFiles = (files || []).map((f) => f.name).join("، ");
   const items = [];
   let skipped = 0,
+    dupCodes = [],
     dup = 0,
     sheets = 0,
     noloc = 0,
@@ -4469,8 +4510,18 @@ async function readXlInner(e) {
             price: price,
           };
           if (idx.has(k)) {
+            /* صف مكرر لنفس البند في نفس الموقع: أول صف بيفوز — ممنوع الجمع */
             dup++;
-            idx.get(k).book += rec.book;
+            if (dupCodes.length < 12)
+              dupCodes.push(
+                code +
+                  " (" +
+                  L +
+                  "): أول " +
+                  fmt(idx.get(k).book) +
+                  "، مكرر " +
+                  fmt(rec.book),
+              );
             continue;
           }
           idx.set(k, rec);
@@ -4513,7 +4564,7 @@ async function readXlInner(e) {
     <div class="mut">${Object.entries(cnt)
       .map(([l, n]) => esc(l) + ": " + n)
       .join(" - ")}</div>
-    ${nonNum ? `<div style="color:var(--warn);margin-top:6px">⚠ ${nonNum} بند رصيده مش رقم، هيتسجل صفر.</div>` : ""}${overQ ? `<div style="color:var(--warn);margin-top:6px">⚠ ${overQ} بند رصيده فوق الحد المسموح (±١٬٠٠٠٬٠٠٠)، هيتسجل صفر.</div>` : ""}${emptyBk ? `<div style="color:var(--warn);margin-top:6px">⚠ ${emptyBk} بند رصيده فاضي، هيتسجل صفر.</div>` : ""}${dup ? `<div class="mut">تم جمع ${dup} صف مكرر لنفس البند في نفس الموقع</div>` : ""}${
+    ${nonNum ? `<div style="color:var(--warn);margin-top:6px">⚠ ${nonNum} بند رصيده مش رقم، هيتسجل صفر.</div>` : ""}${overQ ? `<div style="color:var(--warn);margin-top:6px">⚠ ${overQ} بند رصيده فوق الحد المسموح (±١٬٠٠٠٬٠٠٠)، هيتسجل صفر.</div>` : ""}${emptyBk ? `<div style="color:var(--warn);margin-top:6px">⚠ ${emptyBk} بند رصيده فاضي، هيتسجل صفر.</div>` : ""}${dup ? `<div style="color:var(--warn);margin-top:6px">⚠ <b>${fmt(dup)}</b> صف مكرر لنفس البند في نفس الموقع — واخد <b>أول صف بس</b>، ومفيش جمع للأرصدة.${dupCodes.length ? `<div class="mut" style="margin-top:3px">أمثلة: ${esc(dupCodes.join(" · "))}${dup > dupCodes.length ? " وغيرها" : ""}</div>` : ""}</div>` : ""}${
       items.filter((i) => i.book < 0).length
         ? `<div style="color:var(--warn);margin-top:6px">⚠ فيه ${items.filter((i) => i.book < 0).length} بند بكمية سالبة (مثلًا ${esc(
             items
@@ -4531,6 +4582,8 @@ async function readXlInner(e) {
       .map(([l, n]) => esc(l) + " (" + fmt(n) + " بند)")
       .join(" — ")}</div>
     <div class="row" style="margin-top:8px"><button class="b grn" id="rep">استبدال الأرصدة الحالية</button><button class="b" id="mrg">دمج مع الحالية</button></div></div>`;
+    lastImpDup = dup;
+    lastImpDupCodes = dupCodes.slice();
     $("#rep").onclick = () => applyImp(true);
     $("#mrg").onclick = () => applyImp(false);
   } catch (er) {
@@ -4600,6 +4653,30 @@ function applyImp(replace) {
       (cleared ? " ومسح " + cleared + " رقم جرد قديم" : ""),
   );
   vData();
+  /* رسالة النتيجة بتفضل على الشاشة — مش توست بيختفي في ثانيتين */
+  var pv0 = $("#prev");
+  if (pv0)
+    pv0.innerHTML =
+      '<div class="res ok" style="margin-top:8px"><b>✓ تم استيراد ' +
+      fmt(n) +
+      " بند</b>" +
+      (cleared ? " ومسح " + fmt(cleared) + " رقم جرد قديم" : "") +
+      '<div class="mut">الملف: ' +
+      esc(lastImpFiles || "—") +
+      " — الاستيراد اتسجل فعلًا. لو استوردت نفس الملف تاني، البنود بتتحدّث في مكانها ومش بتتكرر." +
+      "</div>" +
+      (lastImpDup
+        ? '<div style="color:var(--warn);margin-top:6px">⚠ ' +
+          fmt(lastImpDup) +
+          " صف مكرر في الملف — اتاخد أول صف بس ومفيش جمع" +
+          (lastImpDupCodes.length
+            ? ': <span dir="auto">' +
+              esc(lastImpDupCodes.slice(0, 4).join(" · ")) +
+              "</span>"
+            : "") +
+          ".</div>"
+        : "") +
+      "</div>";
 }
 function tpl() {
   const wb = XLSX.utils.book_new();
@@ -8299,7 +8376,7 @@ var IFIELDS = [
   { k: "docType", ar: "نوع المستند", syn: ["نوع الاذن", "نوع الإذن", "نوع المستند", "نوع المستند/الاذن"] },
   { k: "type", ar: "نوع الحركة", syn: ["نوع الحركة", "نوع الحركه", "النوع", "الحركه", "الحركة", "type"] },
   { k: "note", ar: "ملاحظات", syn: ["ملاحظات", "ملاحظه", "ملاحظة", "تعليق", "ملحوظه", "note", "notes", "remark"] },
-  { k: "note2", ar: "ملاحظات ٢", syn: [] },
+  { k: "note2", ar: "ملاحظات ٢", syn: ["ملاحظات", "ملاحظه", "ملاحظة", "ملاحظات ٢", "ملاحظات 2", "ملاحظة ٢", "ملاحظة 2", "ملاحظات ثانية", "notes", "note", "notes 2", "note 2", "remarks"] },
   { k: "supplier", ar: "المورد", syn: ["المورد", "مورد", "supplier", "vendor"] },
   { k: "price", ar: "السعر", syn: ["السعر", "سعر الوحده", "سعر الوحدة", "سعر", "price"] }
 ];
@@ -8717,6 +8794,11 @@ function importPreview(r) {
     (sk ? '<div class="hsr-note">صفوف مش هتتحلل — ' + esc2(sk) + "</div>" : "") +
     (un ? '<div class="hsr-note">وحدات هتتطبع: ' + un + "</div>" : "") +
     (P.dupRow ? '<div class="hsr-note">' + arN(P.dupRow, "row") + " مكرر (نفس البصمة) اتستبعد</div>" : "") +
+    (function () {
+      var n1 = 0, n2 = 0;
+      P.parsed.forEach(function (p) { if (p.note) n1++; if (p.note2) n2++; });
+      return '<div class="hsr-note">أعمدة الملاحظات: ' + fmtN(n1) + ' صف فيه «ملاحظات» و' + fmtN(n2) + ' صف فيه «ملاحظات ٢» — الاتنين داخلين في التحليل.</div>';
+    })() +
     '<div class="hsr-tw"><table class="hsr-t"><thead><tr><th>التاريخ</th><th>النوع</th><th>من</th><th>إلى</th><th>البند</th><th>الكمية</th><th>الوحدة</th><th>المرجع</th><th>الحالة</th></tr></thead><tbody>' +
     (first.length ? first.map(function (p) {
       return "<tr><td>" + fmtDate(p.date) + "</td><td>" + esc2(tAr(p.type)) + "</td><td>" + esc2(p.fromLoc || "—") + "</td><td>" + esc2(p.toLoc || "—") + "</td><td>" + esc2(p.code) + " · " + esc2(p.name) + "</td><td>" + fmtN(p.qty) + "</td><td>" + esc2(p.unitBase) + "</td><td>" + esc2(p.docRef || "—") + "</td><td>" +
@@ -8735,9 +8817,15 @@ function importDone(r) {
   var locsN = {}, anyLoc = 0;
   (H.moves || []).forEach(function (m) { var l = moveLoc(m); if (l) { locsN[l] = 1; anyLoc++; } });
   var locCount = Object.keys(locsN).length;
+  var _utrN = 0;
+  try { _utrN = utrBuild().pairs.length; } catch (_e) { _utrN = 0; }
+  var _noteN = 0, _note2N = 0;
+  (H.moves || []).forEach(function (m) { if (m.note) _noteN++; if (m.note2) _note2N++; });
   return '<div class="card"><h2>✓ اتحفظ فعلًا في مخزن الحصر</h2>' +
     '<div class="hsr-ok" style="font-weight:700">الحركات دي دلوقتي متخزنة على الجهاز (' + fmtN((H.moves || []).length) + ' حركة في المخزن كله). لو الشاشة دي مش ظاهرة يبقى مفيش حفظ.</div>' +
-    '<div class="hsr-kpi">' + kpi("حركات", fmtN(d.n), "") + kpi("مواقع اتقريت", fmtN(locCount), "") + kpi("حركات فيها مشكلة", fmtN(d.rev), "") + kpi("تحويلات مربوطة", fmtN(d.linked || 0), "") + "</div>" +
+    '<div class="hsr-kpi">' + kpi("حركات", fmtN(d.n), "") + kpi("مواقع اتقريت", fmtN(locCount), "") + kpi("حركات فيها مشكلة", fmtN(d.rev), "") + kpi("أزواج تحويل مطابقة", fmtN(_utrN), "") + "</div>" +
+    '<div class="hsr-note">التحويلات: ' + fmtN(_utrN) + ' زوج مطابق («صرف خارجي» ↔ «إضافة محولة») — نفس الرقم اللي في لوحة الحصر وشاشة «التحويلات غير المطابقة».' + ((d.linked || 0) ? ' وفي الشيت ' + fmtN(d.linked) + ' سطر فيه الطرفين مع بعض.' : '') + '</div>' +
+    '<div class="hsr-note">أعمدة الملاحظات: ' + fmtN(_noteN) + ' حركة فيها «ملاحظات» و' + fmtN(_note2N) + ' حركة فيها «ملاحظات ٢» — العمودين محفوظين ومقروءين، و«تمشيط موقع» و«هالك» بيتقروا من الاتنين.</div>' +
     (locCount <= 1 && d.n > 1 ? '<div class="hsr-warn" style="font-weight:700">⚠ كل الحركات على موقع واحد (' + esc2(Object.keys(locsN)[0] || "بدون موقع") + '). عمود «الموقع/المشروع» غالبًا اتقرا غلط — ارجع للأعمدة وتأكد إن «الموقع» = عمود المشروع في شيتك.</div>' : "") +
     (sk ? '<div class="hsr-note">اتستبعد — ' + esc2(sk) + "</div>" : "") +
     '<div class="row" style="margin-top:10px"><button class="b" id="htomoves">افتح الحركات</button><button class="b sec" id="htoana">افتح التحليل</button><button class="b sec" id="hnewimp">استيراد ملف تاني</button></div>' +
@@ -8946,10 +9034,52 @@ var QFILE = {
   issue: "حصر-استعلام-صرف", retSite: "حصر-استعلام-مرتجع-موقع", retVendor: "حصر-استعلام-مرتجع-مورد",
   adjust: "حصر-استعلام-هالك", opening: "حصر-استعلام-أول-المدة"
 };
-var QTITLE = { all: "كل الحركات", purchase: "مشتريات", transfer: "تحويلات", issue: "صرف",
-  retSite: "مرتجع موقع", retVendor: "مرتجع مورد", adjust: "هالك", opening: "أول المدة" };
+var QTITLE = { all: "كل الحركات", purchase: "مشتريات", transfer: "تحويلات بطرفين", issue: "صرف",
+  retSite: "مرتجع موقع", retVendor: "مرتجع مورد", adjust: "هالك", opening: "أول المدة",
+  transferLike: "تحويلات (محوّلة + صرف خارجي)", purchaseMoved: "إضافة محولة (وارد من مشروع)", issueOut: "صرف خارجي" };
+/* شيت محمد بيكتب التحويل على طرف واحد: «صرف خارجي» من المشروع + «إضافة محولة» للمشروع المستلم.
+   ففلتر «تحويلات» لازم يشملهم، مش بس التحويل المطابق بطرفين */
+var PSEUDO_TYPES = [
+  { k: "opening", ar: "أول المدة" },
+  { k: "purchase", ar: "إضافة مشتراة" },
+  { k: "purchaseMoved", ar: "إضافة محولة" },
+  { k: "issue", ar: "صرف داخلي / استهلاك" },
+  { k: "issueOut", ar: "صرف خارجي" },
+  { k: "retSite", ar: "مرتجع من موقع" },
+  { k: "retSweep", ar: "تمشيط موقع" },
+  { k: "retVendor", ar: "مرتجع لمورد" },
+  { k: "adjust", ar: "تسوية / هالك" }
+];
+function isMovedIn(m) { return m.type === "purchase" && /محول/.test(hnorm(m.docType || "")); }
+function isIssueOut(m) { return m.type === "issue" && /خارج/.test(hnorm(m.docType || "")); }
+/* فلتر النوع بيعرض نفس تقسيم كارت الملخص بالظبط */
+function typeBuckets(loc) {
+  var out = PSEUDO_TYPES.slice();
+  if (loc) {
+    out.splice(5, 0, { k: "transferIn", ar: "تحويل داخل الموقع (وارد)" }, { k: "transferOut", ar: "تحويل خارج الموقع (صادر)" });
+  } else {
+    out.splice(5, 0, { k: "transfer", ar: "تحويل (الطرفين)" });
+  }
+  return out;
+}
+function typeMatch(m, t, loc) {
+  if (!t || t === "all") return true;
+  if (t === "purchaseMoved") return isMovedIn(m);
+  if (t === "issueOut") return isIssueOut(m);
+  if (t === "purchase") return m.type === "purchase" && !isMovedIn(m);
+  if (t === "issue") return m.type === "issue" && !isIssueOut(m);
+  if (t === "transfer") return m.type === "transfer";
+  if (t === "transferIn" || t === "transferOut") {
+    if (m.type !== "transfer") return false;
+    var outgoing = false;
+    try { outgoing = sides(m).some(function (sd) { return sd.loc === loc && sd.q < 0; }); } catch (e) {}
+    return t === "transferOut" ? outgoing : !outgoing;
+  }
+  return m.type === t;
+}
 function qState() {
-  if (!H.q2) H.q2 = { type: "all", text: "", loc: "", from: "", to: "", inside: "", agg: "none", mode: "board", wide: false, cmp: "" };
+  if (!H.q2) H.q2 = { type: "all", text: "", loc: "", from: "", to: "", inside: "", agg: "none", mode: "board", wide: false, cmp: "", scope: "namecode" };
+  if (!H.q2.scope) H.q2.scope = "namecode";
   if (!H.q2.mode) H.q2.mode = "board";
   if (H.q2.cmp == null) H.q2.cmp = "";
   if (H.q2.bcode == null) H.q2.bcode = "";
@@ -9074,11 +9204,18 @@ function lineValue(l) {
 function movesFiltered(q, from, to) {
   return H.moves.filter(function (m) {
     if (m.status === "void" || m.status === "excluded") return false;
-    if (q.type !== "all" && m.type !== q.type) return false;
+    if (!typeMatch(m, q.type, q.loc)) return false;
     if (q.loc && moveLoc(m) !== q.loc && m.fromLoc !== q.loc && m.toLoc !== q.loc) return false;
     if (from && (!m.date || m.date < from)) return false;
     if (to && (!m.date || m.date > to)) return false;
-    if (q.text && moveSearchTxt(m).indexOf(hnorm(q.text)) < 0) return false;
+    if (q.text) {
+      var qt = hnorm(q.text), sc = q.scope || "namecode", hay;
+      if (sc === "all") hay = moveSearchTxt(m);
+      else if (sc === "code") hay = normTxt(m.code || "");
+      else if (sc === "name") hay = normTxt(m.name || "");
+      else hay = normTxt((m.code || "") + " " + (m.name || ""));
+      if (hay.indexOf(qt) < 0) return false;
+    }
     return true;
   });
 }
@@ -9322,6 +9459,17 @@ function viewQueryInner(step) {
   cardHtml = '<div class="hsr-list hsr-qcards">' + cardHtml + "</div>";
 
   var qtitle = "استعلام " + (QTITLE[q.type] || "حركات");
+  var zeroHint = "";
+  if (!lines.length && (q.type === "transfer" || q.type === "retVendor")) {
+    var mvN = 0, ioN = 0;
+    var qq2 = {}; Object.keys(q).forEach(function (k) { qq2[k] = q[k]; }); qq2.type = "all";
+    movesFiltered(qq2, q.from, q.to).forEach(function (m) { if (isMovedIn(m)) mvN++; else if (isIssueOut(m)) ioN++; });
+    if (mvN || ioN) {
+      zeroHint = '<div class="card"><div class="hsr-warn" style="font-weight:700">مفيش في شيتك حركات مسجلة كـ«تحويل بطرفين» — التحويل عندك مكتوب على طرف واحد: ' +
+        arN(mvN, "move") + ' «إضافة محولة» (وارد من مشروع تاني) و' + arN(ioN, "move") + ' «صرف خارجي» (خارج من مشروع).</div>' +
+        '<div class="row" style="margin-top:8px"><button class="b" id="qtoTl">اعرضهم كتحويلات (' + fmtN(mvN + ioN) + ' حركة)</button></div></div>';
+    }
+  }
   var out = '' +
     '<div class="hsr-savedbar">' +
       '<span class="hsr-lbl">استعلامات محفوظة:</span>' +
@@ -9337,8 +9485,12 @@ function viewQueryInner(step) {
           '<button class="b sm' + (q.mode === "board" ? " sec" : "") + '" data-qmode="table">جدول</button></span>' +
         "</span></div>" +
       '<div class="hsr-frow" style="margin-top:8px">' +
-        '<select id="qtype"><option value="all">كل الأنواع</option>' + TYPE_KEYS.map(function (k) { return '<option value="' + k + '"' + (q.type === k ? " selected" : "") + ">" + tAr(k) + "</option>"; }).join("") + "</select>" +
+        '<select id="qtype"><option value="all">كل الحركات</option>' + typeBuckets(q.loc).map(function (p2) { return '<option value="' + p2.k + '"' + (q.type === p2.k ? " selected" : "") + ">" + p2.ar + "</option>"; }).join("") + "</select>" +
         '<input id="qtext" placeholder="الصنف كود أو اسم الصنف (اختياري)" value="' + esc2(q.text) + '">' +
+        '<select id="qscope" title="نطاق البحث في الصنف">' +
+          [["namecode", "بحث: كود أو اسم"], ["name", "بحث: الاسم بس"], ["code", "بحث: الكود بس"], ["all", "بحث: كل الحقول (أوسع)"]]
+            .map(function (o) { return '<option value="' + o[0] + '"' + ((q.scope || "namecode") === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") +
+        "</select>" +
         '<select id="qunit" title="فلتر الوحدة"><option value="all">كل الوحدات</option>' + unitOpts.map(function (u) { return '<option value="' + esc2(u) + '"' + (q.unit === u ? " selected" : "") + ">" + esc2(u) + "</option>"; }).join("") + "</select>" +
         '<select id="qloc"><option value="">كل المواقع (' + locs.length + ")</option>" + locs.map(function (l) { return '<option value="' + esc2(l) + '"' + (q.loc === l ? " selected" : "") + ">" + esc2(l) + "</option>"; }).join("") + "</select>" +
         dateField("qfrom", q.from, "من بداية الشيت", "من بداية الشيت") +
@@ -9364,6 +9516,7 @@ function viewQueryInner(step) {
       "</div>" +
       '<div class="hsr-note" style="margin-top:6px">اسم الملف: <b>' + esc2(fileName) + ".xlsx</b>" + (q.type === "all" ? " · بدون النوع" : "") + "</div>" +
     "</div>" +
+    zeroHint +
     qTypeCard(lines, q) +
     qTotalsCard(lines, q) +
     (q.mode === "board"
@@ -9437,6 +9590,9 @@ function viewDash() {
   var nDocs = Object.keys(docs).length;
   var gaps = bookGaps();
   var nNoBook = gaps.code, nNoLoc = gaps.loc;
+  var UTR = utrBuild();
+  var nMovedIn = 0, nIssueOut = 0;
+  act.forEach(function (m) { if (isMovedIn(m)) nMovedIn++; else if (isIssueOut(m)) nIssueOut++; });
   var valTxt = priced ? fmtN(valSum) + " ج.م" : '<span class="mut">بدون معدّل</span>';
   var locRows = Object.keys(byLoc).map(function (k) { return { k: k, v: byLoc[k] }; })
     .sort(function (a, b) { return b.v - a.v; }).slice(0, 8);
@@ -9479,13 +9635,14 @@ function viewDash() {
       '<div class="hsr-kpi hsr-even hsr-kpi-dash" style="margin-top:8px">' +
         kpi("عدد الحركات", fmtN(lines.length), "") +
         kpi("عدد الأذون", fmtN(nDocs), "") +
-        kpi("عدد التحويلات", fmtN(trN), "") +
+        kpi("تحويلات مطابقة (أزواج)", fmtN(UTR.pairs.length), UTR.pairs.length ? "" : "hs-warnb") +
         kpi("حركات فيها مشكلة", fmtN(errRowCount()), errRowCount() ? "hs-warnb" : "") +
         kpi(gaps.empty ? "صنف مش في الدفتر — الدفتر مش متحمّل" : "صنف مش في الدفتر", gaps.empty ? '<span class="mut">مش متاح</span>' : fmtN(nNoBook), (!gaps.empty && nNoBook) ? "hs-warnb" : "") +
         kpi("صنف ملوش رصيد في الموقع", gaps.empty ? '<span class="mut">مش متاح</span>' : fmtN(nNoLoc), (!gaps.empty && nNoLoc) ? "hs-warnb" : "") +
         '<div class="hsr-k hsr-kwide"><b>' + unitChips((function () { var o = {}; Object.keys(byUnit).forEach(function (u) { o[u] = byUnit[u].q; }); return o; })()) + "</b><span>الكمية — لكل وحدة لوحدها</span></div>" +
         '<div class="hsr-k hsr-kwide"><b>' + valTxt + "</b><span>القيمة" + (priced ? "" : " — بدون معدّل") + "</span></div>" +
       "</div>" +
+      '<div class="hsr-note">التحويل عندك بطرفين: ' + arN(nMovedIn, "move") + ' «إضافة محولة» مقابل ' + arN(nIssueOut, "move") + ' «صرف خارجي». اتطابق منهم ' + fmtN(UTR.pairs.length) + ' زوج، وفاضل ' + arN(UTR.openOut.length, "move") + ' صرف بلا مقابل و' + arN(UTR.openIn.length, "move") + ' إضافة بلا مقابل — التفاصيل في «التحويلات غير المطابقة».</div>' +
       '<div class="hsr-note">' + (dFirst ? "من " + fmtDate(dFirst) + " ← " + fmtDate(dLast) : "مفيش حركات لسه") +
         " · " + arN(Object.keys(byLoc).length, "loc") +
         (lastB ? " · آخر استيراد " + fmtDate((lastB.at || "").slice(0, 10)) + " (" + arN(lastB.n || 0, "move") + ")" : "") +
@@ -9802,7 +9959,34 @@ function viewErr() {
         '<button class="b sm sec" data-errgo="' + esc2(it.m.id) + '">افتح</button></span></td></tr>';
     }).join("") + "</tbody></table></div>";
 
+  /* فحص البنود: نفس الاسم بوحدات مختلفة، ونفس الاسم بأكتر من كود */
+  var byName = {};
+  activeMoves().forEach(function (m) {
+    var nm = hnorm(m.name || "");
+    if (!nm) return;
+    var r = byName[nm] || (byName[nm] = { name: m.name, units: {}, codes: {}, n: 0 });
+    r.n++;
+    var u = m.unitBase || "";
+    if (u) r.units[u] = 1;
+    if (m.code) r.codes[hnorm(m.code)] = 1;
+  });
+  var nmKeys = Object.keys(byName);
+  var multiUnit = nmKeys.filter(function (k) { return Object.keys(byName[k].units).length > 1; });
+  var multiCode = nmKeys.filter(function (k) { return Object.keys(byName[k].codes).length > 1; });
+  var auditRows = multiUnit.map(function (k) {
+    var r = byName[k];
+    return "<tr><td><b>" + esc2(r.name) + "</b></td><td>" + Object.keys(r.units).sort().map(esc2).join(" · ") + "</td><td>" + fmtN(r.n) + "</td></tr>";
+  }).join("");
+  var auditCard = '<div class="card"><div class="hsr-qh"><b>فحص البنود</b><span class="mut">بنود بنفس الاسم بوحدات مختلفة، أو بأكتر من كود</span></div>' +
+    '<div class="hsr-kpi hsr-even" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-top:8px">' +
+      kpi("بنود بوحدات مختلفة", fmtN(multiUnit.length), multiUnit.length ? "hs-warnb" : "") +
+      kpi("بنود بأكتر من كود", fmtN(multiCode.length), multiCode.length ? "hs-warnb" : "") +
+    "</div>" +
+    (auditRows ? '<div class="hsr-tw" style="margin-top:8px"><table class="hsr-t"><thead><tr><th>اسم البند</th><th>الوحدات المستخدمة</th><th>حركات</th></tr></thead><tbody>' + auditRows + "</tbody></table></div>" : '<div class="hsr-note">مفيش بنود بوحدات مختلفة.</div>') +
+    (multiCode.length ? '<div class="hsr-note">بنود بأكتر من كود: ' + multiCode.slice(0, 12).map(function (k) { return esc2(byName[k].name); }).join(" · ") + "</div>" : "") +
+    "</div>";
   return '' +
+    auditCard +
     '<div class="card">' +
       '<div class="hsr-qh"><b>قائمة الأخطاء</b><span class="mut">كل خطأ مع الصف والعمود والقيمة الحالية والتصحيح المقترح — و«صحّح» بيطبّقه أو بيفتح الحركة</span></div>' +
       '<div class="hsr-kpi hsr-even" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:8px">' +
@@ -9827,7 +10011,7 @@ function viewErr() {
 
 /* ---------- التحويلات غير المطابقة: الفرق جنب الطرفين ---------- */
 function utrState() {
-  if (!H.utr) H.utr = { win: 7, show: "diff", loc: "" };
+  if (!H.utr) H.utr = { win: 7, show: "diff", loc: "", near: false };
   return H.utr;
 }
 function dayDiff(a, b) {
@@ -9836,42 +10020,86 @@ function dayDiff(a, b) {
   if (isNaN(d1.getTime()) || isNaN(d2.getTime())) return null;
   return Math.round(Math.abs(d1 - d2) / 86400000);
 }
+/* تشخيص للقراءة فقط — بيستخدمه فحص البناء للتأكد إن الأعمدة وصلت */
+window.__hasrDbg = function () {
+  var mv = (typeof H !== "undefined" && H.moves) ? H.moves : [];
+  return {
+    moves: mv.length,
+    note: mv.filter(function (m) { return m.note; }).length,
+    note2: mv.filter(function (m) { return m.note2; }).length,
+    retSweep: mv.filter(function (m) { return m.type === "retSweep"; }).length,
+    movedIn: mv.filter(function (m) { return isMovedIn(m); }).length,
+    issueOut: mv.filter(function (m) { return isIssueOut(m); }).length,
+    transfer: mv.filter(function (m) { return m.type === "transfer"; }).length,
+    types: (function () { var o = {}; mv.forEach(function (m) { o[m.type] = (o[m.type] || 0) + 1; }); return o; })()
+  };
+};
 function utrBuild() {
   var st = utrState(), win = st.win || 7;
-  var tr = activeMoves().filter(function (m) {
-    return m.type === "transfer" || (m.type === "issue" && /خارجي|خارج الشركة|خارج/.test(nz(m.note)));
-  });
-  var self = [], singles = [];
-  tr.forEach(function (m) {
+  var all = activeMoves();
+  var self = [], outs = [], ins = [];
+  /* التحويل عند محمد = طرفين: «صرف خارجي» خارج من الموقع + «إضافة محولة» داخل للموقع المستلم */
+  all.forEach(function (m) {
     var sd = sides(m);
-    if (sd.length === 2) { self.push(m); return; }
-    if (!sd.length) return;
-    singles.push({ m: m, dir: sd[0].q > 0 ? "in" : "out", loc: sd[0].loc || "", q: Math.abs(sd[0].q), date: m.date || "", code: hnorm(m.code) });
+    if (m.type === "transfer") {
+      if (sd.length === 2) { self.push(m); return; }
+      if (sd.length === 1) {
+        var x = { m: m, dir: sd[0].q > 0 ? "in" : "out", loc: sd[0].loc || "", q: Math.abs(sd[0].q), date: m.date || "", code: hnorm(m.code) };
+        (x.dir === "in" ? ins : outs).push(x);
+      }
+      return;
+    }
+    if (isIssueOut(m) || (m.type === "issue" && /خارج/.test(nz(m.note)))) {
+      outs.push({ m: m, dir: "out", loc: m.loc || "", q: Math.abs(Number(m.qty) || 0), date: m.date || "", code: hnorm(m.code) });
+    } else if (isMovedIn(m)) {
+      ins.push({ m: m, dir: "in", loc: m.loc || "", q: Math.abs(Number(m.qty) || 0), date: m.date || "", code: hnorm(m.code) });
+    }
   });
-  var used = {}, pairs = [];
-  singles.forEach(function (a, i) {
-    if (used[i]) return;
-    if (a.dir !== "out") return;
+  var byCode = {};
+  ins.forEach(function (x, i) { (byCode[x.code] = byCode[x.code] || []).push(i); });
+  var usedIn = {}, pairs = [], rest = [];
+  var dd2 = function (a, b) { var d = dayDiff(a.date, b.date); return d == null ? 0 : d; };
+  var sameUnit = function (a, b) { return unitBase(a.m.unitBase || "") === unitBase(b.m.unitBase || ""); };
+  var diffSite = function (a, b) { return !(a.loc && b.loc && a.loc === b.loc); };
+  outs.forEach(function (a) {
+    var best = -1, bestD = null;
+    (byCode[a.code] || []).forEach(function (j) {
+      if (usedIn[j]) return;
+      var b = ins[j];
+      if (Math.abs(a.q - b.q) > 0.001) return;
+      if (!sameUnit(a, b)) return;
+      if (!diffSite(a, b)) return;
+      var d = dd2(a, b);
+      if (d > win) return;
+      if (bestD == null || d < bestD) { bestD = d; best = j; }
+    });
+    if (best >= 0) {
+      usedIn[best] = 1;
+      pairs.push({ a: a, b: ins[best], qd: 0, dd: dd2(a, ins[best]), exact: true });
+    } else rest.push(a);
+  });
+  var openOut = [];
+  var near = !!utrState().near;
+  rest.forEach(function (a) {
+    if (!near) { openOut.push(a); return; }
     var best = -1, bestScore = null;
-    singles.forEach(function (b, j) {
-      if (used[j] || j === i) return;
-      if (b.dir !== "in") return;
-      if (b.code !== a.code) return;
-      if (a.loc && b.loc && a.loc === b.loc) return;
-      var dd = dayDiff(a.date, b.date);
-      if (dd == null || dd > win) return;
-      var qd = Math.abs(a.q - b.q);
-      var score = qd * 1000 + dd;
+    (byCode[a.code] || []).forEach(function (j) {
+      if (usedIn[j]) return;
+      var b = ins[j];
+      if (!sameUnit(a, b)) return;
+      if (!diffSite(a, b)) return;
+      var d = dd2(a, b);
+      if (d > win) return;
+      var score = Math.abs(a.q - b.q) * 1000 + d;
       if (bestScore == null || score < bestScore) { bestScore = score; best = j; }
     });
     if (best >= 0) {
-      used[i] = 1; used[best] = 1;
-      var b = singles[best];
-      pairs.push({ a: a, b: b, qd: Math.abs(a.q - b.q), dd: dayDiff(a.date, b.date), codeSame: a.code === b.code });
-    }
+      usedIn[best] = 1;
+      pairs.push({ a: a, b: ins[best], qd: Math.abs(a.q - ins[best].q), dd: dd2(a, ins[best]), exact: false });
+    } else openOut.push(a);
   });
-  var open = [];
-  singles.forEach(function (x, i) { if (!used[i]) open.push(x); });
+  var openIn = ins.filter(function (x, i) { return !usedIn[i]; });
+  var open = openOut.concat(openIn);
   var st2 = utrState();
   if (st2.loc) {
     function hit(x) { return x.loc === st2.loc || (x.m && (x.m.fromLoc === st2.loc || x.m.toLoc === st2.loc)); }
@@ -9879,7 +10107,7 @@ function utrBuild() {
     open = open.filter(hit);
     self = self.filter(function (m) { return moveLoc(m) === st2.loc || m.fromLoc === st2.loc || m.toLoc === st2.loc; });
   }
-  return { self: self, pairs: pairs, open: open };
+  return { self: self, pairs: pairs, open: open, openOut: openOut, openIn: openIn };
 }
 function sideTxt(x) {
   return '<b>' + esc2(x.loc || "—") + "</b> · " + fmtN(x.q) + " " + esc2(x.m.unitBase || "") +
@@ -9888,16 +10116,21 @@ function sideTxt(x) {
 function viewUtr() {
   var st = utrState();
   var R = utrBuild();
-  var diffPairs = R.pairs.filter(function (p) { return p.qd > 0.0001 || p.dd > 0; });
-  var samePairs = R.pairs.filter(function (p) { return !(p.qd > 0.0001 || p.dd > 0); });
+  var diffPairs = R.pairs.filter(function (p) { return !p.exact; });
+  var exactPairs = R.pairs.filter(function (p) { return p.exact; });
+  var samePairs = exactPairs;
+  var openOut = R.open.filter(function (x) { return x.dir === "out"; });
+  var openIn = R.open.filter(function (x) { return x.dir !== "out"; });
   var rows = [];
   R.open.forEach(function (x) {
-    var isExt = x.m.type === "issue";
+    var isOut = x.dir === "out";
     rows.push({
       kind: "open", a: x, b: null,
-      tag: isExt ? "صرف خارجي — مفيش إضافة محولة" : "بطرف واحد — مفيش الطرف التاني",
+      tag: isOut ? "صرف خارجي — مفيش إضافة محولة مقابلة" : "إضافة محولة — مفيش صرف خارجي مقابل",
       cls: "hb-rev",
-      diff: isExt ? "الصرف الخارجي لازم يقابله إضافة محولة على الموقع المستلم — مفيش طرف داخل مطابق في مدة السماح" : "محتاج تدور على الطرف الناقص أو تتأكد إن التحويل اتسجل مرة واحدة"
+      diff: isOut
+        ? "الصرف الخارجي لازم يقابله «إضافة محولة» على الموقع المستلم — مفيش طرف داخل بنفس الكود والكمية في مدة السماح"
+        : "الإضافة المحولة لازم يقابلها «صرف خارجي» من موقع تاني — مفيش طرف خارج مطابق في مدة السماح"
     });
   });
   R.pairs.forEach(function (p) {
@@ -9909,7 +10142,9 @@ function viewUtr() {
       kind: isDiff ? "diff" : "same", a: p.a, b: p.b,
       tag: isDiff ? "أطراف مش شبه بعض" : "مطابق",
       cls: isDiff ? "hb-rev" : "hb-ok",
-      diff: isDiff ? bits.join(" · ") : "الكمية والتاريخ زي بعض"
+      diff: isDiff
+        ? bits.join(" · ") + " · اختيرت كأقرب كمية متاحة"
+        : "مطابقة: نفس الكمية والوحدة + مواقع مختلفة + " + (p.dd ? "فرق " + arN(p.dd, "day") + " (أقرب تاريخ متاح)" : "نفس التاريخ")
     });
   });
   R.self.forEach(function (m) {
@@ -9944,21 +10179,24 @@ function viewUtr() {
     '<div class="card">' +
       '<div class="hsr-qh"><b>التحويلات غير المطابقة</b><span class="mut">الطرفين جنب بعض والفرق بينهم ظاهر — عشان تعرف الخطأ فين</span></div>' +
       '<div class="hsr-kpi hsr-even" style="grid-template-columns:repeat(4,minmax(0,1fr));margin-top:8px">' +
-        kpi("بطرف واحد", fmtN(R.open.length), R.open.length ? "hs-warnb" : "") +
-        kpi("أطراف مش شبه بعض", fmtN(diffPairs.length), diffPairs.length ? "hs-warnb" : "") +
-        kpi("مطابقة", fmtN(samePairs.length + R.self.length), "") +
-        kpi("إجمالي التحويلات", fmtN(R.open.length + R.pairs.length + R.self.length), "") +
+        kpi("مطابقة بالضبط", fmtN(exactPairs.length + R.self.length), "") +
+        kpi("مطابقة بفرق كمية", fmtN(diffPairs.length), diffPairs.length ? "hs-warnb" : "") +
+        kpi("صرف خارجي بلا مقابل", fmtN(openOut.length), openOut.length ? "hs-warnb" : "") +
+        kpi("إضافة محولة بلا مقابل", fmtN(openIn.length), openIn.length ? "hs-warnb" : "") +
       "</div>" +
       '<div class="hsr-frow" style="margin-top:8px">' +
         '<select id="uwin" title="مدة السماح بين الطرفين">' +
           [1, 3, 7, 14, 30].map(function (d) { return '<option value="' + d + '"' + ((st.win || 7) === d ? " selected" : "") + ">مدة السماح: " + arN(d, "day") + "</option>"; }).join("") +
         "</select>" +
+        '<label class="hsr-ch' + (st.near ? " on" : "") + '" style="margin:0"><input type="checkbox" id="unear"' + (st.near ? " checked" : "") + "> اعتبر الكميات القريبة مطابقة</label>" +
         '<select id="ushow"><option value="diff"' + (st.show === "diff" ? " selected" : "") + ">اللي محتاج مراجعة</option>" +
           '<option value="all"' + (st.show === "all" ? " selected" : "") + ">الكل</option>" +
           '<option value="same"' + (st.show === "same" ? " selected" : "") + ">المطابق بس</option></select>" +
         '<select id="uloc"><option value="">كل المواقع (' + allLocs().length + ')</option>' + allLocs().map(function (l) { return '<option value="' + esc2(l) + '"' + (st.loc === l ? " selected" : "") + ">" + esc2(l) + "</option>"; }).join("") + "</select>" +
       "</div>" +
-      '<div class="hsr-note" style="margin-top:8px">المفتاح: نفس البند + اتجاه معاكس (خارج/داخل) + كمية قريبة + تاريخ جوه مدة السماح. مفيش مطابقة بالاسم — الكود هو المفتاح.</div>' +
+      '<div class="hsr-note" style="margin-top:8px">المفتاح: نفس كود البند + «صرف خارجي» من موقع مقابل «إضافة محولة» على الموقع المستلم + كمية مطابقة + تاريخ جوه مدة السماح. مفيش مطابقة بالاسم — الكود هو المفتاح. المطابقة على مرحلتين: كمية مطابقة الأول، وبعدها أقرب كمية.</div>' +
+      '<div class="hsr-note" style="font-weight:700">ترتيب الاختيار: كل «صرف خارجي» بيتقابل مع أول «إضافة محولة» متاحة بنفس الكود والكمية والوحدة على موقع تاني، جوه مدة السماح — وبناخد <u>الأقرب في التاريخ</u>، ولو اتساوى تاريخين بناخد <u>الأسبق في ترتيب الشيت</u>. كل إضافة بتتستخدم مرة واحدة بس، عشان مفيش سطر يتعدّ مرتين.</div>' +
+      '<div class="hsr-note">الموقع المستلم هو الموقع المسجل على «الإضافة المحولة»؛ لو مش مسجل بيظهر «—» ومش بنخترع موقع.</div>' +
     "</div>" +
     '<div class="card"><h2>التفصيل — ' + arN(rows.length, "transfer") + "</h2>" +
       (rows.length
@@ -10125,7 +10363,11 @@ function viewPrices() {
 
 /* الهالك مفصول: وارد/صادر/صافي لوحده، مش مدموج في الصرف العادي */
 function wasteCard(moves) {
-  var w = moves.filter(function (m) { return m.type === "adjust"; });
+  /* نفس قاعدة كارت الملخص: نوع «تسوية/هالك» أو «هالك/مستهلك/تالف» في أي من الملاحظتين */
+  var w = moves.filter(function (m) {
+    if (m.type === "adjust") return true;
+    return /هالك|مستهلك|تالف/.test(hnorm((m.note || "") + " " + (m.note2 || "")));
+  });
   var byUnit = {}, items = {};
   w.forEach(function (m) {
     var q = Math.abs(Number(m.qty) || 0);
@@ -10143,7 +10385,7 @@ function wasteCard(moves) {
   var itemRows = Object.keys(items).map(function (k) { return items[k]; })
     .sort(function (a, b) { return (b.out + b.in) - (a.out + a.in); }).slice(0, 12);
   if (!w.length) {
-    return '<div class="card"><h2>الهالك — 0</h2><div class="mut">مفيش حركات نوعها «تسوية / هالك» في الفلتر الحالي. الهالك بيتحسب لوحده ومش مدموج في الصرف العادي.</div></div>';
+    return '<div class="card"><h2>الهالك — 0</h2><div class="mut">مفيش حركات هالك في الفلتر الحالي (لا نوع «تسوية / هالك» ولا «هالك» مكتوب في الملاحظات).</div></div>';
   }
   var cards = unitRows.map(function (r) {
     return '<div class="hsr-k"><b>' + fmtN(r.v.out) + "</b><span>صادر هالك · " + esc2(r.u) + "</span></div>" +
@@ -10155,20 +10397,42 @@ function wasteCard(moves) {
       return "<tr><td><b>" + esc2(r.code || "—") + "</b></td><td>" + esc2(r.name || "") + "</td><td>" + esc2(r.loc || "—") + "</td><td>" + esc2(r.unit) + "</td>" +
         "<td>" + fmtN(r.in) + "</td><td>" + fmtN(r.out) + "</td><td><b>" + fmtN(r.in - r.out) + "</b></td><td>" + fmtN(r.n) + "</td></tr>";
     }).join("") + "</tbody></table></div>";
+  var nAdjW = w.filter(function (m) { return m.type === "adjust"; }).length;
+  var nNoteW = w.filter(function (m) { return /هالك|مستهلك|تالف/.test(hnorm((m.note || "") + " " + (m.note2 || ""))); }).length;
   return '<div class="card"><h2>الهالك — ' + arN(w.length, "move") + "</h2>" +
+    '<div class="hsr-note" style="font-weight:700">الهالك كله = ' + fmtN(w.length) + ' حركة — منها ' + fmtN(nAdjW) + ' نوعها «تسوية / هالك» و' + fmtN(nNoteW) + ' مكتوب «هالك / مستهلك / تالف» في الملاحظات. نفس الرقم اللي في «ملخص حسب نوع الحركة».</div>' +
     '<div class="hsr-note">الهالك مفصول لوحده (نوع الحركة «تسوية / هالك») — مش مدموج في الصرف العادي ومش داخل في إجمالياته.</div>' +
     '<div class="hsr-kpi hsr-even">' + cards + "</div>" + tbl + "</div>";
 }
 
 /* ---------- تقرير حصر ورق مستقل (للطباعة) — صفحات A4 مرقّمة بهيدر متكرر ---------- */
 /* صف واحد في تفصيل تقرير الحصر — مستخدم في الشاشة وفي الطباعة */
+var __buCache = {};
+function buCache(code) {
+  var k = hnorm(code || "");
+  if (!k) return "";
+  if (__buCache[k] !== undefined) return __buCache[k];
+  var u = "";
+  try { u = bookUnitAnywhere(code) || ""; } catch (e) { u = ""; }
+  __buCache[k] = u;
+  return u;
+}
 function detRowHtml(m) {
   var sd = sides(m);
   var q = sd.reduce(function (s, x) { return s + Math.abs(x.q); }, 0);
+  /* سريع: مفيش أي بحث في الدفتر جوه الصف — الكاش بيتحسب مرة واحدة */
+  var rate = Number(m.price) || Number(priceMap()[hnorm(m.code)]) || 0;
+  var lv = null;
+  if (rate > 0) {
+    var bu = buCache(m.code);
+    if (!bu || unitBase(bu) === unitBase(m.unitBase || "")) lv = q * rate;
+  }
   return "<tr><td>" + fmtDate(m.date) + "</td><td>" + esc2(tAr(m.type)) + "</td><td>" + esc2(m.docRef || "—") + "</td>" +
     "<td>" + esc2(m.type === "transfer" ? ((m.fromLoc || "—") + " ← " + (m.toLoc || "—")) : (moveLoc(m) || "—")) + "</td>" +
     "<td>" + esc2(m.code || "—") + "</td><td>" + esc2(m.name || "") + "</td>" +
     "<td>" + esc2(m.unitBase || "") + "</td><td><b>" + fmtN(q) + "</b></td>" +
+    "<td>" + (rate > 0 ? fmtN(rate) : '<span class="mut">بدون معدل</span>') + "</td>" +
+    "<td>" + (lv != null ? fmtN(lv) : '<span class="mut">بدون معدل</span>') + "</td>" +
     "<td>" + esc2(moveParty(m) || "—") + "</td>" +
     "<td>" + esc2(m.rowNo || "") + "</td></tr>";
 }
@@ -10249,7 +10513,7 @@ function viewHaras() {
       '<h3>الإجماليات بالوحدة</h3><table class="hsr-t hsr-pt"><thead><tr><th>الوحدة</th><th>وارد</th><th>صادر</th><th>الصافي</th></tr></thead><tbody>' + (tot || '<tr><td colspan="4" class="mut">مفيش بيانات</td></tr>') + "</tbody></table>" +
       '<h3>حسب الموقع والوحدة</h3><table class="hsr-t hsr-pt"><thead><tr><th>الموقع</th><th>الوحدة</th><th>حركات</th><th>وارد</th><th>صادر</th><th>الصافي</th></tr></thead><tbody>' + (locT || '<tr><td colspan="6" class="mut">—</td></tr>') + "</tbody></table>" +
       '<h3>أكبر ١٥ بندًا حسب الموقع</h3><table class="hsr-t hsr-pt"><thead><tr><th>الكود</th><th>البند</th><th>الموقع</th><th>الوحدة</th><th>الصافي</th><th>حركات</th></tr></thead><tbody>' + (topT || '<tr><td colspan="6" class="mut">—</td></tr>') + "</tbody></table>" +
-      '<h3>تفصيل الحركات</h3><table class="hsr-t hsr-pt" id="hsr-det-table"><thead><tr><th>التاريخ</th><th>النوع</th><th>الإذن</th><th>الموقع</th><th>الكود</th><th>البند</th><th>الوحدة</th><th>الكمية</th><th>الجهة/المشروع</th><th>سطر</th></tr></thead><tbody>' + (det || '<tr><td colspan="10" class="mut">مفيش حركات</td></tr>') + "</tbody></table>" + detMore +
+      '<h3>تفصيل الحركات</h3><table class="hsr-t hsr-pt" id="hsr-det-table"><thead><tr><th>التاريخ</th><th>النوع</th><th>الإذن</th><th>الموقع</th><th>الكود</th><th>البند</th><th>الوحدة</th><th>الكمية</th><th>المعدّل</th><th>القيمة</th><th>الجهة/المشروع</th><th>سطر</th></tr></thead><tbody>' + (det || '<tr><td colspan="12" class="mut">مفيش حركات</td></tr>') + "</tbody></table>" + detMore +
       '<div class="hsr-pfoot"><span>مصدر البيانات: تبويب «حصر وتحليل» — قراءة فقط من دفتر الجرد.</span><span>توقيع المسؤول: ..............................</span></div>' +
     "</div>";
 }
@@ -10542,11 +10806,24 @@ function monthAr(iso) {
   var m = /^(\d{4})-(\d{2})/.exec(iso || "");
   return m ? MONTHS[+m[2] - 1] + " " + m[1] : "";
 }
+function asciiName(name) {
+  /* كروم بينزّل أي اسم فيه حروف عربي باسم «download» من غير امتداد — نخلي الاسم إنجليزي */
+  var s = String(name == null ? "" : name).replace(/[\\/:*?"<>|]/g, "_");
+  var m = /\.([A-Za-z0-9]{1,6})$/.exec(s);
+  var ext = m ? "." + m[1].toLowerCase() : ".xlsx";
+  var base = m ? s.slice(0, s.length - m[0].length) : s;
+  if (!/[^\x00-\x7F]/.test(base)) return base + ext;
+  var a = base.replace(/[^0-9A-Za-z._-]+/g, "-").replace(/-+/g, "-").replace(/^[-.]+|[-.]+$/g, "");
+  if (!a) a = "hasr-export";
+  var d = new Date(), p2 = function (n) { return (n < 10 ? "0" : "") + n; };
+  if (!/[0-9]{4}-[0-9]{2}-[0-9]{2}/.test(a)) a += "-" + d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate());
+  return a + ext;
+}
 function saveBlob(blob, name) {
   try {
     var a = document.createElement("a"), u = URL.createObjectURL(blob);
     a.href = u;
-    a.download = String(name).replace(/[\\/:*?"<>|]/g, "_");
+    a.download = asciiName(name);
     a.rel = "noopener";
     document.body.appendChild(a);
     a.click();
@@ -11273,13 +11550,19 @@ function bind() {
   }
   var qmore = $("#qmore");
   if (qmore) qmore.onclick = function () { H.limit += 300; hasrView(); };
+  var unear = $("#unear");
+  if (unear) unear.onchange = function () { utrState().near = !!unear.checked; hasrView(); };
+  var qsc = $("#qscope");
+  if (qsc) qsc.onchange = function () { qState().scope = qsc.value; H.limit = 300; hasrView(); };
+  var qtotl = $("#qtoTl");
+  if (qtotl) qtotl.onclick = function () { qState().type = "transferLike"; H.limit = 300; hasrView(); };
   var qtex = $("#qtypeexp");
   if (qtex) qtex.onclick = function () { try { exportQType(); } catch (e) { say("التصدير فشل: " + (e && e.message ? e.message : "")); } };
   var qexp = $("#qexp");
   if (qexp) qexp.onclick = function () {
     var stq = qState();
-    var fname = "استعلام-" + (stq.type === "all" ? "كل-الحركات" : ((typeof QTITLE !== "undefined" && QTITLE[stq.type]) || "حركات")) +
-      (stq.from || stq.to ? "_" + (stq.from || "البداية") + "_" + (stq.to || "النهاية") : "");
+    var fname = "hasr-query-" + String(stq.type || "all").replace(/[^0-9A-Za-z_-]+/g, "-") +
+      (stq.from || stq.to ? "_" + (stq.from || "start") + "_" + (stq.to || "end") : "");
     var oldF = H.f;
     H.f = { from: stq.from, to: stq.to, type: stq.type, locs: stq.loc ? [stq.loc] : [], text: stq.text, unit: "all", status: "open", ref: "" };
     try { exportXlsx(fname); } catch (e) { say("التصدير فشل: " + (e && e.message ? e.message : "")); }
@@ -12455,7 +12738,17 @@ function qTypeRows(lines, q) {
     halk.units[u] = (halk.units[u] || 0) + Math.abs(Number(l.q) || 0);
   });
   var rows = QT_ORDER.filter(function (k) { return map[k]; }).map(function (k) { return map[k]; });
-  return { rows: rows, halk: halk.n ? halk : null, site: site };
+  /* الهالك كله برقم واحد: نوع «تسوية/هالك» أو «هالك/مستهلك/تالف» في أي ملاحظة */
+  var wu = { n: 0, adj: 0, notes: 0 };
+  lines.forEach(function (l) {
+    var m = l.m, isAdj = (m.type === "adjust");
+    var isNote = /هالك|مستهلك|تالف/.test(hnorm((m.note || "") + " " + (m.note2 || "")));
+    if (!isAdj && !isNote) return;
+    wu.n++;
+    if (isAdj) wu.adj++;
+    if (isNote) wu.notes++;
+  });
+  return { rows: rows, halk: halk.n ? halk : null, site: site, waste: wu };
 }
 function qTypeLabel(k) {
   if (k === "purchaseMoved") return "إضافة محولة (وارد من مشروع تاني)";
@@ -12471,6 +12764,12 @@ function qTypeCard(lines, q) {
   if (!lines || !lines.length) return "";
   var t = qTypeRows(lines, q);
   window.__qtype = t;
+  window.__qtypeName = {
+    item: (q && q.text ? String(q.text).trim() : "كل-الأصناف"),
+    itemCode: (lines && lines.length && lines[0] && lines[0].m && lines[0].m.code) ? String(lines[0].m.code) : "",
+    site: t.site || "كل-المواقع",
+    per: ((q && q.from ? q.from : "all") + "_" + (q && q.to ? q.to : "all"))
+  };
   var rowsHtml = t.rows.map(function (r) {
     var qty = Object.keys(r.units).sort().map(function (u) { return fmtT(r.units[u]) + " " + esc2(u); }).join(" · ");
     return "<tr><td><b>" + esc2(qTypeLabel(r.key)) + "</b></td><td>" + fmtN(r.n) + "</td><td>" + fmtN(Object.keys(r.docs).length) + "</td><td><b>" + qty + "</b></td></tr>";
@@ -12487,6 +12786,9 @@ function qTypeCard(lines, q) {
     '<div class="hsr-tw"><table class="hsr-t"><thead><tr><th>نوع الحركة</th><th>عدد الحركات</th><th>عدد الأذون</th><th>الكمية</th></tr></thead><tbody>' +
       (rowsHtml || '<tr><td colspan="4" class="mut">مفيش حركات في الفترة دي</td></tr>') + halkHtml +
     "</tbody></table></div>" +
+    ((t.waste && t.waste.n)
+      ? '<div class="hsr-note" style="margin-top:6px;font-weight:700">الهالك كله = ' + fmtN(t.waste.n) + ' حركة — منها ' + fmtN(t.waste.adj) + ' نوعها «تسوية / هالك» و' + fmtN(t.waste.notes) + ' مكتوب «هالك / مستهلك / تالف» في الملاحظات. الرقم ده هو نفسه اللي في شاشة التحليل.</div>'
+      : "") +
     '<div class="hsr-note">الكميات لكل وحدة لوحدها (مفيش جمع بين وحدات مختلفة). التحويل محسوب على اتجاهه بالنسبة للموقع المختار. «منها هالك» سطر إحصائي من الملاحظات ومش بيتجمع مع الصرف.</div>' +
     "</div>";
 }
@@ -12502,9 +12804,21 @@ function exportQType() {
   var wb = XLSX.utils.book_new();
   var ws = XLSX.utils.aoa_to_sheet(aoa);
   XLSX.utils.book_append_sheet(wb, ws, "ملخص");
-  var out = XLSX.write(wb, { bookType: "xlsx", type: "array" });
-  saveBlob(new Blob([out], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "ملخص-نوع-الحركة.xlsx");
-  say("اتصدّر ملخص نوع الحركة");
+  /* اسم ملف واضح فيه الصنف والموقع والفترة — وبالامتداد، عن طريق نفس دالة التصدير بتاعة التطبيق */
+  /* الاسم بالإنجليزي: كروم بينزّل أي اسم فيه حروف عربي باسم «download» من غير امتداد */
+  var itemCode = (window.__qtypeName && window.__qtypeName.itemCode) || "";
+  var itemTxt = (window.__qtypeName && window.__qtypeName.item) || "";
+  var per = (window.__qtypeName && window.__qtypeName.per) || "";
+  var ascii = function (v) { return String(v || "").replace(/[^0-9A-Za-z_-]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, ""); };
+  var base = ascii(itemCode) || ascii(itemTxt) || "all-items";
+  var nm = "hasr-summary-" + base + (per ? "-" + ascii(per) : "") + ".xlsx";
+  var arDesc = "ملخص " + (itemTxt || "كل الأصناف") + " — " + ((window.__qtypeName && window.__qtypeName.site) || "كل المواقع");
+  try { XLSX.writeFile(wb, nm); say("اتصدّر: " + nm + " (" + arDesc + ")"); }
+  catch (e) {
+    var out = XLSX.write(wb, { bookType: "xlsx", type: "array" });
+    saveBlob(new Blob([out], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), nm);
+    say("اتصدّر: " + nm + " (" + arDesc + ")");
+  }
 }
 
 /* =========================================================================
