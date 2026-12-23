@@ -1,7 +1,7 @@
 /* hasr-sw.js — service worker لتبويب «حصر وتحليل» فقط
    بيخزّن الصفحة نفسها (وكل اللي بتطلبه من نفس الأصل) عشان التبويب يفتح أوفلاين.
    مستقل تماماً عن أي SW تاني في المشروع. */
-const CACHE = "hasr-prod-v1";
+const CACHE = "hasr-prod-v48.01"; /* VERALIGN */
 const PAGE = "./index.html";
 
 self.addEventListener("install", (e) => {
@@ -21,7 +21,13 @@ self.addEventListener("activate", (e) => {
       /* بنمسح كاشات الحصر بس (hasr-*) — أي كاش تاني على نفس الأصل
          (زي كاش نسخة الجرد cyclecount-live-v1) بيفضل في حاله. */
       .then((ks) =>
-        Promise.all(ks.filter((k) => k.startsWith("hasr-") && k !== CACHE).map((k) => caches.delete(k))),
+        Promise.all(
+          ks.filter((k) =>
+            /* كاشاتنا القديمة + كاشات النسخة القديمة من التطبيق (shorouk-inv-*) اللي كانت بتتحكم في نفس المسار.
+               كاش نسخة الجرد الشغالة (cyclecount-live-*) بيفضل زي ما هو عن قصد. */
+            (k.startsWith("hasr-") && k !== CACHE) || k.startsWith("shorouk-inv-"),
+          ).map((k) => caches.delete(k)),
+        ),
       )
       .then(() => self.clients.claim()),
   );
