@@ -508,7 +508,7 @@ const esc = (s) =>
       ],
   );
 const KEY = "shorouk_inventory_v1";
-const APP_VER = "v48.71-rev-prod";
+const APP_VER = "v48.74-rev-prod";
 const SAFE = /[?&]safe=1/.test(location.search),
   NOSW = SAFE || /[?&]sw=off/.test(location.search);
 let S = {
@@ -3226,6 +3226,7 @@ function paginate(rs, top, head, extra, row, sigHtml, cols) {
 }
 
 function printSiteReport() {
+  try { if (window.hsrPrintReset) window.hsrPrintReset(); } catch (e) {}
   var d = window.__rpt || {};
   var rows = (d.rows || []).slice();
   if (!rows.length) { toast("مفيش بنود في التقرير"); return; }
@@ -3336,6 +3337,8 @@ function buildPrint(withBook, blankMode) {
   return true;
 }
 function printSheet(withBook, blankMode) {
+  try { if (window.hsrPrintReset) window.hsrPrintReset(); } catch (e) {}
+  try { if (window.hsrLandOff) window.hsrLandOff(); } catch (e) {}
   if (!buildPrint(withBook, blankMode)) {
     toast("مفيش موقع أو بنود للطباعة");
     return;
@@ -3449,6 +3452,7 @@ function mnCSS() {
     '</style>';
 }
 function printMinutes() {
+  try { if (window.hsrPrintReset) window.hsrPrintReset(); } catch (e) {}
   const loc = mLoc || locations()[0] || "";
   if (!loc) { toast("مفيش موقع"); return; }
   const rs = report(loc, null);
@@ -8609,7 +8613,7 @@ select.hsr-cmp.on{background:var(--pri);color:#fff}
 "use strict";
 
 var HASR_PROD = true;  /* نسخة الإنتاج: خليها true عشان شريط build والتحذير الأصفر يختفوا */
-var HVER = "v48.71-rev-prod";
+var HVER = "v48.74-rev-prod";
 var DB_NAME = "shorouk_hasr_v1";
 var DB_VER = 1;
 var LS_KEY = "shorouk_hasr_v1_data";
@@ -9003,11 +9007,17 @@ var __CK = null;     /* مفتاح الكاش الحالي */
 var __CE = {};       /* القيم المحسوبة */
 var __NC = 0;        /* للاختبار بس: لما يتحدد، كل نداء بيحسب من الأول */
 function dataTouch() { __DATAV++; try { memoClear(); } catch (e) {} }
+var __DKEY = 0, __DKn = -1, __DKit = -1, __DKb = -1, __DKdv = -1;
 function cacheKey() {
   /* v48.71: المفتاح بقى على مستوى البيانات مش الرسمة — أي ضغطة على فلتر أو تبديل تبويب
-     بتعيد استخدام نفس النتيجة المحسوبة، واللي بيبطّلها بس تغيّر البيانات أو الدفتر. */
+     بتعيد استخدام نفس النتيجة المحسوبة، واللي بيبطّلها بس تغيّر البيانات أو الدفتر.
+     v48.72: المفتاح رقم مش نص — بناء نص في كل نداء كان بياكل ٦-٩٪ من كل ضغطة. */
   if (window.__NOCACHE) return __RV + "|" + __DATAV + "|" + (++__NC);
-  return __DATAV + "|" + H.moves.length + "|" + S.items.length + "|" + (window.__HASR_BOOKV || 0);
+  var n = H.moves.length, it = S.items.length, b = window.__HASR_BOOKV || 0, dv = __DATAV;
+  if (n !== __DKn || it !== __DKit || b !== __DKb || dv !== __DKdv) {
+    __DKn = n; __DKit = it; __DKb = b; __DKdv = dv; __DKEY++;
+  }
+  return __DKEY;
 }
 /* كاش نصّي عام للدوال النقية اللي بتتنادى مئات الآلاف من المرات */
 var __HNM = new Map(), __FNM = new Map();
@@ -9082,7 +9092,9 @@ function bookEmpty() {
   return cset("be", !any);
 }
 /* مواقع الشيت المستورد بس — تبويب «حصر وتحليل» منفصل تماماً عن الجرد */
-function sheetLocs() {
+function sheetLocs() { return sheetLocsRaw().slice(); }
+function sheetLocsRaw() {
+  if (cHas("sl")) return __CE.sl;
   var s = new Set();
   H.moves.forEach(function (m) {
     if (!m || m.status === "void" || m.status === "excluded") return;
@@ -9090,7 +9102,7 @@ function sheetLocs() {
     if (m.fromLoc) s.add(m.fromLoc);
     if (m.toLoc) s.add(m.toLoc);
   });
-  return Array.from(s).sort(function (a, b) { return a.localeCompare(b, "ar"); });
+  return cset("sl", Array.from(s).sort(function (a, b) { return a.localeCompare(b, "ar"); }));
 }
 /* كل قوايم المواقع في تبويب الحصر بتتبني من حركات الشيت — مش من دفتر الجرد ولا مهامه */
 function allLocs() { return sheetLocs(); }
@@ -10394,12 +10406,69 @@ function queryMoves() {
   var q = qState();
   return movesFiltered(q, q.from, q.to);
 }
+/* ===== v48.72: صفوف أساس جاهزة =====
+   كل حركة بتتحوّل مرة واحدة (لكل نسخة بيانات) لصف فيه كل حاجة الفلتر والجمع محتاجينها:
+   الموقع، الوحدة، الكمية، المعدّل، القيمة، مفتاح المستند، النوع، التاريخ. بعد كده أي فلتر
+   بيمشي على المصفوفة الجاهزة بالحرف، من غير أي إعادة حساب لقيمة أو سعر أو وحدة. */
+function lineDoc(l) { var d = l.doc; return d === undefined ? docKey(l.m) : d; }
+function lineVal(l) { var v = l.val; return v === undefined ? lineValue(l) : v; }
+function baseSet() {
+  if (cHas("br")) return __CE.br;
+  var ms = H.moves, out = [], map = new Map();
+  for (var i = 0; i < ms.length; i++) {
+    var m = ms[i], l = lineOf(m);
+    if (!l) continue;
+    l.doc = docKey(m);
+    l.val = lineValue(l);
+    out.push(l);
+    map.set(m, l);
+  }
+  return cset("br", { list: out, map: map });
+}
+function baseRows() { return baseSet().list; }
+try { window.__BASE_ROWS = baseRows; } catch (e) {}
+/* pass واحد: فلتر الاستعلام + بناء الصفوف — نفس شروط movesFiltered ثم queryLines بالحرف */
+function qMovesAndLines(q) {
+  var ms = H.moves, byMove = baseSet().map;
+  var moves = [], lines = [];
+  var qt = q.text ? hnorm(q.text) : "", sc = q.scope || "namecode";
+  var from = q.from, to = q.to;
+  var uq = (q.unit && q.unit !== "all") ? q.unit : "", bqq = q.bcode ? hnorm(q.bcode) : "";
+  var itk = q.inside ? q.inside : "";
+  for (var i = 0; i < ms.length; i++) {
+    var m = ms[i];
+    if (m.status === "void" || m.status === "excluded") continue;
+    if (!typeMatch(m, q.type, q.loc)) continue;
+    if (q.loc && moveLoc(m) !== q.loc && m.fromLoc !== q.loc && m.toLoc !== q.loc) continue;
+    if (from && (!m.date || m.date < from)) continue;
+    if (to && (!m.date || m.date > to)) continue;
+    if (qt) {
+      var hay;
+      if (sc === "all") hay = moveSearchTxt(m);
+      else if (sc === "code") hay = normTxt(m.code || "");
+      else if (sc === "name") hay = normTxt(m.name || "");
+      else hay = normTxt((m.code || "") + " " + (m.name || ""));
+      if (hay.indexOf(qt) < 0) continue;
+    }
+    moves.push(m);
+  }
+  /* الصفوف الجاهزة مقصوصة على نفس الحركات المقبولة — بنطابق بالهوية */
+  for (var k = 0; k < moves.length; k++) {
+    var mv = moves[k], ln = byMove.get(mv);
+    if (!ln) continue;
+    if (itk && !tokMatch(moveSearchTxt(mv), itk)) continue;
+    if (uq && ln.unit !== uq) continue;
+    if (bqq && hnorm(barcodeOf(mv)) !== bqq) continue;
+    lines.push(ln);
+  }
+  return { moves: moves, lines: lines };
+}
 /* نفس حسابات اللوحة على مجموعة حركات تانية (للمقارنة) */
 function periodStats(moves, inside) {
   var lines = queryLines(moves, inside), docs = {}, val = 0, priced = 0;
   lines.forEach(function (l) {
-    docs[docKey(l.m)] = 1;
-    var v = lineValue(l);
+    docs[lineDoc(l)] = 1;
+    var v = lineVal(l);
     if (v != null) { val += v; priced++; }
   });
   return { n: lines.length, docs: Object.keys(docs).length, val: val, priced: priced };
@@ -10469,14 +10538,9 @@ function viewQuery() {
 function viewQueryInner(step) {
   var q = qState();
   step("state");
-  var moves = queryMoves();
+  var _ql = qMovesAndLines(q);
+  var moves = _ql.moves, lines = _ql.lines;
   step("moves:" + moves.length);
-  var lines = queryLines(moves, q.inside);
-  if (q.unit && q.unit !== "all") lines = lines.filter(function (l) { return l.unit === q.unit; });
-  if (q.bcode) {
-    var bqq = hnorm(q.bcode);
-    lines = lines.filter(function (l) { return hnorm(barcodeOf(l.m)) === bqq; });
-  }
   var allUnits = {};
   lines.forEach(function (l) { allUnits[l.unit || "غير محددة"] = 1; });
   var unitOpts = Object.keys(allUnits).sort();
@@ -10491,8 +10555,8 @@ function viewQueryInner(step) {
       var k = hnorm(l.m.code) + "|" + l.unit;
       var r = g[k];
       if (!r) { r = g[k] = { code: l.m.code, name: l.m.name, unit: l.unit, q: 0, n: 0, val: 0, priced: 0, docs: {} }; }
-      r.q += Math.abs(l.q); r.n++; r.docs[docKey(l.m)] = 1;
-      var lv = lineValue(l);
+      r.q += Math.abs(l.q); r.n++; r.docs[lineDoc(l)] = 1;
+      var lv = lineVal(l);
       if (lv != null) { r.val += lv; r.priced++; }
     });
     rows = Object.keys(g).map(function (k) { return g[k]; }).sort(function (a, b) { return b.q - a.q; });
@@ -10506,7 +10570,7 @@ function viewQueryInner(step) {
       return (b.m.createdAt || 0) - (a.m.createdAt || 0);
     });
     rows.forEach(function (l) {
-      docSet[docKey(l.m)] = 1;
+      docSet[lineDoc(l)] = 1;
       itemSet[hnorm(l.m.code) + "|" + l.unit] = 1;
     });
   }
@@ -10515,7 +10579,7 @@ function viewQueryInner(step) {
     var u = byUnit[l.unit];
     if (!u) { u = byUnit[l.unit] = { q: 0, n: 0 }; }
     u.q += Math.abs(l.q); u.n++;
-    var lv2 = lineValue(l);
+    var lv2 = lineVal(l);
     if (lv2 != null) { valSum += lv2; priced++; } else unpriced++;
   });
   step("units");
@@ -10586,7 +10650,7 @@ function viewQueryInner(step) {
   } else {
     tableHtml = '<div class="hsr-tw"><table class="hsr-t"><thead><tr><th>الإذن</th><th>التاريخ</th><th>كود الصنف</th><th>اسم الصنف</th><th>الوحدة</th><th>الكمية</th><th>المعدّل</th><th>القيمة</th><th>الجهة/المشروع</th><th>رقم السطر</th></tr></thead><tbody>' +
       rows.slice(0, lim).map(function (l) {
-        var lv3 = lineValue(l);
+        var lv3 = lineVal(l);
         return '<tr class="hsr-r" data-hrow="' + l.m.id + '"><td>' + esc2(l.m.docRef || "—") + "</td><td>" + fmtDate(l.m.date) + "</td><td>" + esc2(l.m.code) + "</td><td>" + esc2(l.m.name) + "</td><td>" + esc2(l.unit) + "</td><td><b>" + fmtN(Math.abs(l.q)) + "</b></td><td>" + (l.price > 0 ? fmtN(l.price) : '<span class="mut">—</span>') + "</td><td>" + (lv3 != null ? fmtN(lv3) : '<span class="mut">بدون سعر</span>') + "</td><td>" + (moveParty(l.m) ? esc2(moveParty(l.m)) : '<span class="mut">غير مسجل في الشيت</span>') + "</td><td>" + (l.m.rowNo || "—") + "</td></tr>";
       }).join("") + "</tbody></table></div>";
   }
@@ -10605,7 +10669,7 @@ function viewQueryInner(step) {
     }).join("");
   } else {
     cardHtml = rows.slice(0, lim).map(function (l) {
-      var lv = lineValue(l);
+      var lv = lineVal(l);
       return '<div class="hsr-li" data-hrow="' + l.m.id + '">' +
         '<div class="hsr-li-a"><span class="hsr-cd">' + esc2(l.m.code) + "</span>" +
           '<span class="hsr-nm2">' + esc2(l.m.name) + "</span>" +
@@ -10739,10 +10803,10 @@ function viewDash() {
     else if (lc) byLoc[lc] = (byLoc[lc] || 0) + 1;
   });
   lines.forEach(function (l) {
-    docs[docKey(l.m)] = 1;
+    docs[lineDoc(l)] = 1;
     var u = byUnit[l.unit] || (byUnit[l.unit] = { q: 0 });
     u.q += Math.abs(l.q);
-    var v = lineValue(l);
+    var v = lineVal(l);
     if (v != null) { valSum += v; priced++; } else unpriced++;
   });
   dates.sort();
@@ -11527,7 +11591,7 @@ function viewMonth() {
     docs[docKey(m)] = 1;
     queryLines([m], "").forEach(function (l) {
       nMov++;
-      var v = lineValue(l);
+      var v = lineVal(l);
       if (v != null) { valSum += v; priced++; } else unpriced++;
     });
   });
@@ -11825,7 +11889,7 @@ function harasPrintFlow(btn) {
       _lg.textContent = "@page{size:A4 landscape;margin:8mm}";
       document.head.appendChild(_lg);
     } catch (_le) {}
-    try { window.print(); } catch (e) {}
+    try { window.__HSRPRINT = 1; window.print(); } catch (e) {}
     try { window.addEventListener("afterprint", function () { try { var _x = document.getElementById("hsr-page-land"); if (_x) _x.remove(); } catch (_e) {} }, { once: true }); } catch (_e) {}
     setTimeout(function () { try { var _x = document.getElementById("hsr-page-land"); if (_x) _x.remove(); } catch (_e) {} }, 60000);
     done();
@@ -11950,7 +12014,7 @@ function pvBuild() {
       var rk = pvVal(m, l, st.r), ck = pvVal(m, l, st.c);
       rows[rk] = 1; cols[ck] = 1;
       var k = rk + "\u0001" + ck;
-      var v = st.m === "n" ? 1 : (st.m === "val" ? (lineValue(l) || 0) : Math.abs(l.q));
+      var v = st.m === "n" ? 1 : (st.m === "val" ? (lineVal(l) || 0) : Math.abs(l.q));
       cell[k] = (cell[k] || 0) + v;
     });
   });
@@ -12074,7 +12138,7 @@ function extraCard(moves) {
     r.n++;
     if (!r.big || q > Math.abs(r.big.q)) r.big = l;
     if (!r.small || q < Math.abs(r.small.q)) r.small = l;
-    var v = lineValue(l);
+    var v = lineVal(l);
     if (v != null) { r.valSum += v; r.qtySum += q; r.pricedN++; }
     var k = hnorm(l.m.code) + "|" + hnorm(l.loc) + "|" + hnorm(l.unit);
     if (l.m.date && (!ages[k] || l.m.date > ages[k].d)) ages[k] = { d: l.m.date, code: l.m.code, loc: l.loc, unit: l.unit };
@@ -12099,7 +12163,7 @@ function extraCard(moves) {
   return '<div class="card"><h2>إضافات — أعلى وأقل ومتوسط لكل وحدة</h2>' +
     '<div class="hsr-kpi hsr-even">' +
       kp("وحدات في الفلتر", fmtN(uKeys.length), "") +
-      kp("سطور بسعر", fmtN(lines.filter(function (l) { return lineValue(l) != null; }).length), "") +
+      kp("سطور بسعر", fmtN(lines.filter(function (l) { return lineVal(l) != null; }).length), "") +
     "</div>" +
     '<div class="hsr-note">كل رقم لكل وحدة لوحده — مفيش مقارنة ولا متوسط بين طن وكجم ولغة وعدد. «مش محسوب» معناها إن الوحدة دي ملهاش سعر معروف.</div>' +
     '<div class="hsr-tw" style="margin-top:8px"><table class="hsr-t"><thead><tr><th>الوحدة</th><th>أعلى حركة</th><th>أقل حركة</th><th>متوسط سعر الوحدة</th><th>سطور بسعر / الكل</th></tr></thead><tbody>' +
@@ -12582,6 +12646,13 @@ window.__HASR_API = {
 };
 function hasrView() {
   __RV++;
+  /* v48.72: تسخين صفوف الأساس بعد الرسم — أول ضغطة على «استعلام» بتلاقيها جاهزة */
+  try {
+    if (H.ready && window.__BASE_ROWS && !window.__BRWARM) {
+      window.__BRWARM = 1;
+      setTimeout(function () { try { window.__BASE_ROWS(); } catch (e) {} }, 0);
+    }
+  } catch (e) {}
   try { document.body.classList.add("hasr-on"); } catch (e) {}
   try { document.body.classList.toggle("hsr-printmode", H.view === "haras"); } catch (e) {}
   var body;
@@ -12811,7 +12882,7 @@ function bind() {
   var cdl = $("#cdloc");
   if (cdl) cdl.onchange = function () { cardState().loc = cdl.value; hasrView(); };
   var cp = $("#cardprint");
-  if (cp) cp.onclick = function () { try { document.body.classList.add("hsr-printmode"); window.print(); } catch (e) {} };
+  if (cp) cp.onclick = function () { try { if (window.hsrLandOff) window.hsrLandOff(); document.body.classList.add("hsr-printmode"); window.__HSRPRINT = 1; window.print(); } catch (e) {} };
   /* باركود: مسح بالكاميرا لو الجهاز بيدعم */
   var bscan = $("#qscan");
   if (bscan) bscan.onclick = function () {
@@ -13641,10 +13712,41 @@ function nextRef() {
 function printBtn(id, label) {
   return '<button class="b sm" id="' + id + '">🖨 ' + (label || "اطبع") + "</button>";
 }
+window.hsrLandOff = function () { try { var x = document.getElementById("hsr-page-land"); if (x) x.remove(); } catch (e) {} };
+/* ===== v48.74: تنضيف أثر طباعة «حصر» =====
+   طباعة «حصر للطباعة» بتحط على body كلاس hsr-printmode (وhsr-pm2) وبتضيف style#hsr-page-land.
+   لو فضلوا بعد الطباعة، أي طباعة تانية في نفس الجلسة بتطلع غلط (الصفحة كلها بتتطبع معاها).
+   الدالة دي بتشيلهم كلهم، وأي مسار طباعة مش بتاع حصر بيناديها في أوله. */
+window.hsrPrintReset = function () {
+  try { var x = document.getElementById("hsr-page-land"); if (x && x.parentNode) x.parentNode.removeChild(x); } catch (e) {}
+  try {
+    var cl = document.body.classList;
+    cl.remove("hsr-printmode"); cl.remove("hsr-pm2"); cl.remove("hsr-land"); cl.remove("hsr-print");
+  } catch (e) {}
+  /* ملاحظة: بلوك .hsr-print نفسه مش بنشيله — ممكن يكون هو اللي بيُطبع دلوقتي.
+     الكلاسات + style#hsr-page-land هما اللي كانوا بيخلّوا الطباعة الجاية تطلع غلط. */
+  try { window.__HSRPRINT = 0; } catch (e) {}
+};
+/* شبكة أمان: أي window.print() مش جاي من مسار حصر بينضّف الأول */
+(function () {
+  try {
+    if (window.__HSRWRAP) return;
+    window.__HSRWRAP = 1;
+    var _p = window.print;
+    window.print = function () {
+      try { if (!window.__HSRPRINT && window.hsrPrintReset) window.hsrPrintReset(); } catch (e) {}
+      try { window.__HSRPRINT = 0; } catch (e) {}
+      try { return _p.apply(window, arguments); } catch (e) {}
+    };
+  } catch (e) {}
+})();
+
 function doPrint() {
+  try { if (window.hsrLandOff) window.hsrLandOff(); } catch (e) {}
   try {
     document.body.classList.add("hsr-printmode");
     document.body.classList.add("hsr-pm2");
+    window.__HSRPRINT = 1;
     window.print();
   } catch (e) {}
   setTimeout(function () {
@@ -14086,7 +14188,7 @@ function viewClose() {
     sides(m).forEach(function (x) { if (x.q > 0) unitQ[m.unitBase || "غير محددة"] = (unitQ[m.unitBase || "غير محددة"] || 0) + x.q; });
     queryLines([m], "").forEach(function (l) {
       nMov++;
-      var v = lineValue(l);
+      var v = lineVal(l);
       if (v != null) { valSum += v; priced++; } else unpriced++;
     });
   });
@@ -14128,7 +14230,7 @@ function qTotalsMap(lines, locFilter) {
     var t = byU[u];
     if (!t) t = byU[u] = { unit: u, inQ: 0, outQ: 0, net: 0, val: 0, priced: 0, unpriced: 0, n: 0 };
     t.n++;
-    var v = lineValue(l);
+    var v = lineVal(l);
     if (v != null) { t.val += v; t.priced++; } else t.unpriced++;
     var sd = sides(l.m);
     if (!sd.length) sd = [{ loc: moveLoc(l.m), q: 1 }];
@@ -14226,7 +14328,7 @@ function qTypeRows(lines, q) {
   lines.forEach(function (l) {
     var t = hnorm((l.m.note || "") + " " + (l.m.note2 || ""));
     if (!/هالك|مستهلك|تالف/.test(t)) return;
-    halk.n++; halk.docs[docKey(l.m)] = 1;
+    halk.n++; halk.docs[lineDoc(l)] = 1;
     var u = l.unit || "غير محددة";
     halk.units[u] = (halk.units[u] || 0) + Math.abs(Number(l.q) || 0);
   });
@@ -16675,6 +16777,7 @@ var REV = (function () {
   }
   /* الطباعة من مستند لوحده في iframe: الصفحة المطبوعة هي الحزمة بس، ومفيش أي أثر من واجهة التطبيق */
   function printDoc(doc, label) {
+    try { if (window.hsrPrintReset) window.hsrPrintReset(); } catch (e) {}
     var f = document.createElement("iframe");
     f.style.cssText = "position:fixed;left:-10000px;top:0;width:210mm;height:297mm;border:0";
     f.onload = function () {
@@ -16687,6 +16790,7 @@ var REV = (function () {
     try { REV.audSys("pack", "pack", label || "طباعة مستند", {}); } catch (e) {}
   }
   function printPack(lk, which) {
+    try { if (window.hsrPrintReset) window.hsrPrintReset(); } catch (e) {}
     which = which || [1, 2, 3];
     printDoc(packDoc(lk, which), "طباعة حزمة " + REV.monAr(lk.period) + " — " + (lk.loc || "كل المواقع"));
   }
@@ -17048,6 +17152,7 @@ var REV = (function () {
     REV.audSys("review", "review", "مراجعة ميدانية " + s.loc + ": عينة " + s.n + "/" + s.N + " · " + matches + " مطابق · " + defects + " فرق" + (res.pup != null ? " · حد أعلى " + res.pup.toFixed(1) + "%" : ""), { loc: s.loc });
   }
   function printSample() {
+    try { if (window.hsrPrintReset) window.hsrPrintReset(); } catch (e) {}
     var s = FV.sess; if (!s) return;
     var logo = "data:image/png;base64," + LOGO_B64;
     var rows = s.items.map(function (i, k) {
@@ -17202,6 +17307,7 @@ var REV = (function () {
     });
   }
   function printOpinion(d) {
+    try { if (window.hsrPrintReset) window.hsrPrintReset(); } catch (e) {}
     var logo = "data:image/png;base64," + LOGO_B64;
     var rows = d.money.map(function (r) {
       return '<tr><td>' + esc2(r.code || "بدون كود") + '</td><td>' + esc2(r.name) + '</td><td>' + esc2(r.loc) + '</td><td class="num ' + (r.diff < 0 ? "neg" : "pos") + '">' + REV.nf(r.diff, 3) + '</td><td class="num">' + (r.hasPrice ? REV.money(r.value) : "—") + '</td></tr>';
@@ -17227,6 +17333,7 @@ var REV = (function () {
     printOne(html, "رأي المراجع");
   }
   function printOne(html, label) {
+    try { if (window.hsrPrintReset) window.hsrPrintReset(); } catch (e) {}
     var doc = '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>' + esc2(label || "مستند") + '</title>' +
       (typeof mnCSS === "function" ? mnCSS() : "") +
       '<style>html,body{margin:0;padding:0;background:#fff}#printarea{display:block!important;font-size:0;line-height:0;margin:0;padding:0}' +
@@ -17727,6 +17834,7 @@ var REV = (function () {
     return pages;
   }
   function printDoc() {
+    try { if (window.hsrPrintReset) window.hsrPrintReset(); } catch (e) {}
     var f = findings();
     var entries = [];
     f.secs.forEach(function (s, si) { s.rows.forEach(function (r, i) { entries.push({ s: si, i: i, r: r }); }); });
@@ -18373,6 +18481,7 @@ var REV = (function () {
       (T.items - T.counted ? "وفيه " + REV.nf(T.items - T.counted) + " بند لسه ما اتجرّدش، فأرقامهم مش نهائية." : "وكل البنود اتجرّدت.");
   }
   function printBlocks() {
+    try { if (window.hsrPrintReset) window.hsrPrintReset(); } catch (e) {}
     var keys = Object.keys(S.sites);
     var per = {}, top = [], pers = {};
     keys.forEach(function (k) {
@@ -18441,6 +18550,7 @@ var REV = (function () {
     return { doc: doc, label: "تقرير المطابقات المجمّع" };
   }
   function printReport() {
+    try { if (window.hsrPrintReset) window.hsrPrintReset(); } catch (e) {}
     var d = buildDoc();
     if (d && window.__RVPRINTDOC) window.__RVPRINTDOC(d.doc, "طباعة " + d.label);
   }
@@ -19094,6 +19204,8 @@ var REV = (function () {
   };
   var orig = window.printSiteReport;
   window.printSiteReport = function () {
+    try { if (window.hsrPrintReset) window.hsrPrintReset(); } catch (e) {}
+
     if (!hasRows()) {
       try { if (typeof vReports === "function") vReports(); } catch (e) {}
     }
@@ -21267,6 +21379,7 @@ var REV = (function () {
   }
 
   function printCls() {
+    try { if (window.hsrPrintReset) window.hsrPrintReset(); } catch (e) {}
     var data = clsData();
     if (!data) { try { toast("مفيش بنود في التقرير"); } catch (e) {} return; }
     var head = '<tr class="hr"><td>التصنيف</td><td>البنود</td><td>مطابق</td><td>عجز</td><td>زيادة</td><td>لم يُجرد</td></tr>';

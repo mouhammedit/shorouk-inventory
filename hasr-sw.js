@@ -2,7 +2,7 @@
    v48.69: التنقل بيتخدم من الكاش فورًا، والنسخة الجديدة بتتحمّل في الخلفية
    وبتخزن في نفس الكاش، ولما تخلص الـSW بيبعت رسالة للصفحة تعرض شريط «تحديث».
    مفيش reload تلقائي — القرار للمستخدم. لو مفيش كاش (أول فتح) بنجيب من الشبكة. */
-const CACHE = "hasr-prod-v48.71"; /* VERALIGN */
+const CACHE = "hasr-prod-v48.74"; /* VERALIGN */
 const PAGE = "./index.html";
 
 self.addEventListener("install", (e) => {
