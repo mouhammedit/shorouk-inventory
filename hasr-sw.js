@@ -2,14 +2,16 @@
    v48.69: التنقل بيتخدم من الكاش فورًا، والنسخة الجديدة بتتحمّل في الخلفية
    وبتخزن في نفس الكاش، ولما تخلص الـSW بيبعت رسالة للصفحة تعرض شريط «تحديث».
    مفيش reload تلقائي — القرار للمستخدم. لو مفيش كاش (أول فتح) بنجيب من الشبكة. */
-const CACHE = "hasr-prod-v48.77"; /* VERALIGN */
+const CACHE = "hasr-prod-v48.81"; /* VERALIGN */
 const PAGE = "./index.html";
+/* v48.78: المكتبات المفصولة — تتخزن وقت التثبيت عشان تشتغل أوفلاين */
+const LIBS = ["./qr-lib.js", "./pdf-lib.js", "./xlsx-lib.js"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(
     caches
       .open(CACHE)
-      .then((c) => c.addAll([PAGE]))
+      .then((c) => c.addAll([PAGE].concat(LIBS)))
       .then(() => self.skipWaiting())
       .catch(() => self.skipWaiting()),
   );
