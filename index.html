@@ -234,7 +234,7 @@ const esc = (s) =>
       ],
   );
 const KEY = "shorouk_inventory_v1";
-const APP_VER = "v48.15-rev-prod";
+const APP_VER = "v48.43-rev-prod";
 const SAFE = /[?&]safe=1/.test(location.search),
   NOSW = SAFE || /[?&]sw=off/.test(location.search);
 let S = {
@@ -360,7 +360,11 @@ function saveBanner(on) {
     "⚠ التغييرات مش بتتحفظ على الجهاز — المساحة ممتلئة. نزّل نسخة احتياطية دلوقتي وافرّغ مساحة.";
   document.body.appendChild(b);
 }
+try { window.__RV_S = S; } catch (e) {}
+try { window.__RV_GETSTATE = function () { try { return { items: (S.items || []).length, counts: (S.counts || []).length, tasks: (S.tasks || []).length }; } catch (e) { return null; } }; } catch (e) {}
+try { window.__RV_WIPE_STATE = function () { try { Object.keys(S).forEach(function (k) { try { if (Array.isArray(S[k])) S[k] = []; else if (S[k] && typeof S[k] === "object") S[k] = {}; } catch (e) {} }); } catch (e) {} }; } catch (e) {}
 function persist() {
+  if (window.__RV_WIPING) return true;
   svT = null;
   const lk = typeof lockRead === "function" ? lockRead() : null;
   if (lk && lk.id !== TABID) {
@@ -625,14 +629,40 @@ function ccBuild() {
     } else p.s += x.qty;
   });
   agg.forEach((m, k) => {
-    const o = { tot: 0, t: new Map() };
-    m.forEach((p) => {
+    const o = { tot: 0, t: new Map(), parts: [] };
+    m.forEach((p, bk) => {
       const v = p.set !== null ? p.set : p.s;
       o.tot += v;
       o.t.set(p.tid, (o.t.get(p.tid) || 0) + v);
+      o.parts.push({ by: String(bk || "").split("\u0001")[0] || "-", tid: p.tid || "", qty: r6(v) });
     });
     CC.set(k, o);
   });
+}
+function partsFor(loc, code, taskId) {
+  if (!CC) ccBuild();
+  const o = CC.get(loc + "|" + norm(code));
+  if (!o || !o.parts) return [];
+  const list = taskId ? o.parts.filter(function (p) { return p.tid === taskId; }) : o.parts;
+  return list.filter(function (p) { return p && p.by && p.by !== "-"; });
+}
+function cardCountFor(loc, code, taskId) {
+  const a = partsFor(loc, code, taskId);
+  if (!a.length) return { n: countedFor(loc, code, taskId), parts: a, conflict: false };
+  if (a.length === 1) return { n: a[0].qty, parts: a, conflict: false };
+  const f = a[0].qty;
+  for (let i = 1; i < a.length; i++) if (Math.abs(a[i].qty - f) > 1e-9) return { n: null, parts: a, conflict: true };
+  return { n: f, parts: a, conflict: false };
+}
+function conflictFor(loc, code, taskId) {
+  const a = partsFor(loc, code, taskId);
+  if (a.length < 2) return null;
+  const f = a[0].qty;
+  for (let i = 1; i < a.length; i++) if (Math.abs(a[i].qty - f) > 1e-9) return a;
+  return null;
+}
+function conflictLine(a) {
+  return a.map(function (p) { return esc(p.by) + " " + fmt(p.qty); }).join(" \u00b7 ");
 }
 function countedFor(loc, code, taskId) {
   if (!CC) ccBuild();
@@ -942,15 +972,16 @@ function report0(loc, taskId) {
       const b = (c.by || "-") + "\u0001" + (c.dev || "");
       let p = m.get(b);
       if (!p) {
-        p = { s: 0, set: null, ts: 0, nm: c.by || "-" };
+        p = { s: 0, set: null, ts: 0, mts: 0, nm: c.by || "-" };
         m.set(b, p);
       }
-      if (isMan(c) || c.set === 1) {
+      if (isMan(c)) {
         if ((c.ts || 0) >= (p.ts || 0)) {
           p.set = c.qty;
           p.ts = c.ts || 0;
         }
       } else p.s += c.qty;
+      if ((c.ts || 0) > (p.mts || 0)) p.mts = c.ts || 0;
       if (!m.raw) {
         m.raw = c.code;
         m.rawName = c.name || "";
@@ -982,15 +1013,16 @@ function report0(loc, taskId) {
       r.by = r.by || {};
       const nm = p.nm || "-";
       r.by[nm] = r6((r.by[nm] || 0) + v);
-      r._c.push({ name: nm, qty: r6(v), ts: p.ts || 0 });
+      r._c.push({ name: nm, qty: r6(v), ts: p.mts || 0 });
     });
     /* الرقم المعتمد = آخر عدّ اتسجل (مش مجموع العدّادين) */
     var _last = (r._c || []).slice().sort((a, b) => (b.ts || 0) - (a.ts || 0))[0];
     r.counters = (r._c || []).slice().sort((a, b) => String(a.name).localeCompare(String(b.name), "ar"));
     var _qs = r.counters.map((c) => c.qty);
     var _agree = _qs.length > 0 && _qs.every((v) => Math.abs(v - _qs[0]) < 1e-9);
+    var _maxTs = _last ? (_last.ts || 0) : 0;
     var _dec = (typeof window.__RVDECGET === "function") ? window.__RVDECGET(loc, taskId || "", k) : null;
-    if (_dec) { r.counted = r6(_dec.qty); r.decided = _dec; }
+    if (_dec && (_dec.at || 0) >= _maxTs) { r.counted = r6(_dec.qty); r.decided = _dec; }
     else if (_agree) { r.counted = r6(_qs[0] || 0); }
     else if (_qs.length > 1) { r.undecided = true; r.hasCount = false; r.counted = 0; }
     else { r.counted = r6(_qs[0] || 0); }
@@ -1509,9 +1541,12 @@ function resolveCode(raw, loc) {
 function showRes(t, code, it) {
   const c = it ? it.code : code;
   const counted = countedFor(t.loc, c);
+  const _cc = cardCountFor(t.loc, c);
+  const _cf = _cc.conflict ? _cc.parts : null;
   const book = it ? it.book : 0;
   const SB = showBook();
-  const st = statusOf(book, counted, !!it, hasCountFor(t.loc, c));
+  const _cn = _cc.n == null ? 0 : _cc.n;
+  const st = _cf ? "conflict" : statusOf(book, _cn, !!it, hasCountFor(t.loc, c));
   const cls = !it
     ? "unk"
     : SB
@@ -1529,15 +1564,16 @@ function showRes(t, code, it) {
     `${oth.length ? `<div class="res warnbox"><b>⚠ اتجرد قبل كده بواسطة: ${oth.map((o) => esc(o.by) + " (" + fmt(o.qty) + (o.ts ? " - " + new Date(o.ts).toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" }) : "") + ")").join("، ")}</b><div class="mut">اتأكد قبل ما تجرده تاني.</div></div>` : ""}<div class="res ${cls}">
    <div class="mut">${it ? "" : "⚠ هذا الكود غير موجود في الرصيد الدفتري للموقع " + esc(t.loc)}</div>
    <div class="big">${esc(c)}</div><div>${esc(it ? it.name : "")} ${it && it.unit ? `<span class="mut">(${esc(it.unit)})</span>` : ""}</div>${it && it.cat ? `<div class="mut">التصنيف: ${esc(it.cat)}</div>` : ""}
-   <div class="grid" style="margin-top:8px${SB ? "" : ";grid-template-columns:1fr"}">${SB ? `<div class="stat"><b>${it ? fmt(book) : "-"}</b><span>الرصيد الدفتري</span></div>` : ""}<div class="stat"><b id="cnt">${fmt(counted)}</b><span>الكمية المجرودة</span></div></div>
+   <div class="grid" style="margin-top:8px${SB ? "" : ";grid-template-columns:1fr"}">${SB ? `<div class="stat"><b>${it ? fmt(book) : "-"}</b><span>الرصيد الدفتري</span></div>` : ""}${_cf ? `<div class="stat" style="border:1px solid #f0c9c4;background:#fff8f7"><b style="font-size:13.5px">خلاف بين عدّادين</b><span>${conflictLine(_cf)} — محتاج قرار من المراجع</span></div>` : `<div class="stat"><b id="cnt">${fmt(_cc.n)}</b><span>الكمية المجرودة${_cc.parts.length > 1 ? " — " + conflictLine(_cc.parts) + " متفقين" : ""}</span></div>`}</div>
    <div class="row" style="margin-top:8px"><label style="margin:0;flex:1"><input type="radio" name="md" value="add" style="width:auto" checked> إضافة للمجرود</label><label style="margin:0;flex:1"><input type="radio" name="md" value="set" style="width:auto"> تحديد الكمية الفعلية بتاعتك</label></div>
    <label id="ql">الكمية المراد إضافتها</label>
    <div class="row"><input id="qty" type="text" inputmode="decimal" autocomplete="off" value="1"><button class="b grn fit" id="add">إضافة</button></div>
    ${it ? "" : `<label>اسم/وصف البند (اختياري)</label><input id="nm">`}
    <div style="margin-top:8px" id="after"></div></div>`;
   if (it && SB)
-    $("#after").innerHTML =
-      `النتيجة: ${tag(st)} الفرق <b dir="ltr">${fmt(counted - book)}</b>`;
+    $("#after").innerHTML = _cf
+      ? `النتيجة: ${tag("conflict")} — محتاج قرار من المراجع قبل ما الفرق يتحسب`
+      : `النتيجة: ${tag(st)} الفرق <b dir="ltr">${fmt(_cn - book)}</b>`;
   const taskCnt = ownFor(t.loc, c, t.id);
   document.querySelectorAll("[name=md]").forEach(
     (r) =>
@@ -1630,7 +1666,7 @@ function addCount(t, code, name, qty, fromAuto, asSet) {
       ts: Date.now(),
       by: (S.settings && S.settings.counter) || "",
       dev: DEVID,
-      set: fromAuto ? 0 : 1,
+      set: 0,
     });
     syncPush(S.counts[S.counts.length - 1]);
     saveNow();
@@ -1638,7 +1674,10 @@ function addCount(t, code, name, qty, fromAuto, asSet) {
   }
   const it = findItems(code, t.loc)[0];
   const counted = countedFor(t.loc, code);
-  const st = statusOf(it ? it.book : 0, counted, !!it, true);
+  const _cc2 = cardCountFor(t.loc, code);
+  const _cf2 = _cc2.conflict ? _cc2.parts : null;
+  const _cn2 = _cc2.n == null ? 0 : _cc2.n;
+  const st = _cf2 ? "conflict" : statusOf(it ? it.book : 0, _cn2, !!it, true);
   const old = $("#code");
   vScan();
   const SB = showBook();
@@ -1656,8 +1695,8 @@ function addCount(t, code, name, qty, fromAuto, asSet) {
   if (_rs)
     _rs.innerHTML =
     `<div class="res ${cls}"><div class="mut">تم الحفظ</div><div class="big">${esc(code)}</div><div>${esc(it ? it.name : name || "")}</div>${it && it.cat ? `<div class="mut">التصنيف: ${esc(it.cat)}</div>` : ""}
-   <div class="grid" style="margin-top:8px${SB ? "" : ";grid-template-columns:1fr"}">${SB ? `<div class="stat"><b>${it ? fmt(it.book) : "-"}</b><span>الرصيد الدفتري</span></div>` : ""}<div class="stat"><b>${fmt(counted)}</b><span>الكمية المجرودة</span></div></div>
-   ${SB ? `<div style="margin-top:8px">النتيجة: ${tag(st)} الفرق <b dir="ltr">${fmt(counted - (it ? it.book : 0))}</b></div>` : ""}</div>`;
+   <div class="grid" style="margin-top:8px${SB ? "" : ";grid-template-columns:1fr"}">${SB ? `<div class="stat"><b>${it ? fmt(it.book) : "-"}</b><span>الرصيد الدفتري</span></div>` : ""}${_cf2 ? `<div class="stat" style="border:1px solid #f0c9c4;background:#fff8f7"><b style="font-size:13.5px">خلاف بين عدّادين</b><span>${conflictLine(_cf2)} — محتاج قرار من المراجع</span></div>` : `<div class="stat"><b>${fmt(_cc2.n)}</b><span>الكمية المجرودة${_cc2.parts.length > 1 ? " — " + conflictLine(_cc2.parts) + " متفقين" : ""}</span></div>`}</div>
+   ${SB ? (_cf2 ? `<div style="margin-top:8px">النتيجة: ${tag("conflict")} — محتاج قرار من المراجع</div>` : `<div style="margin-top:8px">النتيجة: ${tag(st)} الفرق <b dir="ltr">${fmt(_cn2 - (it ? it.book : 0))}</b></div>`) : ""}</div>`;
 }
 /* إطار المسح بيتكيف مع نوع الكود: QR مربع، الباركود الخطي مستطيل عريض رفيع */
 const SQMODE = [
@@ -2658,11 +2697,18 @@ function __vReports0() {
         inp.value = back;
         return;
       }
+      if (row && row.undecided && window.__RVDEC && typeof window.__RVDEC.set === "function") {
+        window.__RVDEC.set(rLoc, "", inp.dataset.c, v, (row.counters || []).map(function (c) { return { name: c.name, qty: c.qty }; }));
+        try { RC.clear(); } catch (e) {}
+        toast("اتعتمد رقم " + fmt(v) + " للبند ده");
+        vReports();
+        return;
+      }
       const oth =
         row && row.by && me()
           ? Math.round((row.counted - (row.by[me()] || 0)) * 1e6) / 1e6
           : 0;
-      const own = Math.round((v - oth) * 1e6) / 1e6;
+      const own = Math.round(v * 1e6) / 1e6;
       if (oth > 0 && own < 0) {
         toast("الرقم أقل من اللي سجّله غيرك (" + fmt(oth) + ")");
         inp.value = back;
@@ -2674,8 +2720,7 @@ function __vReports0() {
         toast(
           "اتسجل " +
             fmt(v) +
-            (row && row.name ? " — " + row.name : "") +
-            (oth ? " (منهم " + fmt(own) + " بتاعك)" : ""),
+            (row && row.name ? " — " + row.name : ""),
         );
         vReports();
       }
@@ -2955,7 +3000,7 @@ function printSiteReport() {
   el.innerHTML = chunks.map(function (ch, ci) {
     return '<div class="pg">' + top +
       "<table class=\"rptp\"><tbody>" + head + ch.map(function (r, k) { return row(r, starts[ci] + k + 1); }).join("") +
-      pg.blank.repeat(pg.pads[ci]) + "</tbody></table>" + (ci === chunks.length - 1 ? sigHtml : "") +
+      "" + "</tbody></table>" + (ci === chunks.length - 1 ? sigHtml : "") +
       '<div class="pf"><span>صفحة ' + (ci + 1) + " من " + chunks.length + "</span></div></div>";
   }).join("");
   document.body.appendChild(el);
@@ -3014,7 +3059,7 @@ function buildPrint(withBook, blankMode) {
     .map(
       (ch, ci) => `<div class="pg">
      ${top}
-     <table><tbody>${head}${ch.map((r, k) => row(r, starts[ci] + k + 1)).join("")}${ci === chunks.length - 1 ? extra.join("") : ""}${blank.repeat(pads[ci])}</tbody></table>
+     <table><tbody>${head}${ch.map((r, k) => row(r, starts[ci] + k + 1)).join("")}${ci === chunks.length - 1 ? extra.join("") : ""}${blankMode ? blank.repeat(pads[ci]) : ""}</tbody></table>
      ${ci === chunks.length - 1 ? sigHtml : ""}
      <div class="pf"><span>صفحة ${ci + 1} من ${chunks.length}</span></div>
    </div>`,
@@ -5234,6 +5279,7 @@ function bkData() {
     audit: (typeof REV !== "undefined" ? REV.dumpAudit() : []),
     locks: (typeof REV !== "undefined" ? REV.dumpLocks() : []),
     reviews: (typeof REV !== "undefined" ? REV.dumpReviews() : []),
+    decisions: (function () { try { return JSON.parse(localStorage.getItem("shorouk_dec_v1") || "{}") || {}; } catch (e) { return {}; } })(),
   };
 }
 function expJson() {
@@ -5587,6 +5633,7 @@ function bkApply(mode) {
 const SNAP_MAX = 8;
 let snapDB = null,
   snapQ = Promise.resolve();
+window.__RV_CLOSE_SNAPDB = function () { try { if (snapDB) { snapDB.close(); snapDB = null; } } catch (e) {} };
 function snapOpen() {
   return new Promise((ok, no) => {
     try {
@@ -5709,7 +5756,7 @@ function snapPaint() {
               p2(d.getHours()) +
               ":" +
               p2(d.getMinutes());
-            return `<div class="row" style="justify-content:space-between;align-items:center;border-bottom:1px solid var(--bd);padding:6px 0"><div><b dir="ltr">${t}</b> <span class="mut">${esc(s.reason || "")} — ${fmt(s.items)} بند، ${fmt(s.counts)} عملية</span></div><button class="b sm sec" data-s="${s.ts}">استرجاع</button></div>`;
+            return `<div class="row" style="justify-content:space-between;align-items:center;border-bottom:1px solid var(--bd);padding:6px 0"><div><b dir="ltr">${t}</b> <span class="mut">${esc(s.reason || "")} — ${fmt(s.items)} بند، ${fmt(s.counts)} عملية</span></div><button class="b sm sec" data-s="${s.ts}">استعادة لقطة</button></div>`;
           })
           .join("")
       : `<div class="mut">مفيش لقطات لسه — أول لقطة بتتعمل تلقائيًا كل ساعة وأول ما تفتح التطبيق كل يوم.</div>`;
@@ -7248,7 +7295,7 @@ function clDB() {
         const d = e.target.result;
         if (!d.objectStoreNames.contains("codes")) d.createObjectStore("codes");
       };
-      r.onsuccess = (e) => ok(e.target.result);
+      r.onsuccess = (e) => { try { window.__RV_CODEDB = e.target.result; } catch (e2) {} ok(e.target.result); };
       r.onerror = () => no(r.error);
     } catch (e) {
       no(e);
@@ -8124,15 +8171,15 @@ select.hsr-cmp.on{background:var(--pri);color:#fff}
 .hsr-pco span{font-size:11px;color:var(--mut)}
 .hsr-pmeta{display:flex;flex-direction:column;font-size:11px;color:var(--mut);text-align:left}
 .hsr-pages{display:block}
-.hsr-page{display:flex;flex-direction:column;height:262mm;page-break-after:always;break-after:page}
+.hsr-page{display:flex;flex-direction:column;height:180mm;page-break-after:always;break-after:page}
 .hsr-page:last-child{page-break-after:auto;break-after:auto}
 .hsr-page-h{border-bottom:1px solid var(--bd);padding-bottom:6px;margin-bottom:8px;flex:0 0 auto}
-.hsr-page-b{flex:1 1 auto;overflow:hidden}
+.hsr-page-b{flex:1 1 0;min-height:0;overflow:hidden}
 .hsr-page-f{flex:0 0 auto;display:flex;justify-content:space-between;align-items:center;font-size:10.5px;color:var(--mut);border-top:1px solid var(--bd);padding-top:6px;margin-top:6px}
 .hsr-page-n{font-weight:700;color:var(--pri)}
 @media print{
-  .hsr-page{height:261mm;overflow:hidden;page-break-after:always;break-after:page}
-  .hsr-page-b{overflow:hidden}
+  .hsr-page{display:flex;flex-direction:column;height:180mm;overflow:hidden;page-break-after:always;break-after:page}
+  .hsr-page-b{flex:1 1 0;min-height:0;overflow:hidden}
   .hsr-page:last-child{page-break-after:auto;break-after:auto}
   .hsr-pfoot{position:static !important}
   .hsr-print{display:block !important}
@@ -8249,7 +8296,7 @@ select.hsr-cmp.on{background:var(--pri);color:#fff}
 "use strict";
 
 var HASR_PROD = true;  /* نسخة الإنتاج: خليها true عشان شريط build والتحذير الأصفر يختفوا */
-var HVER = "v48.15-rev-prod";
+var HVER = "v48.43-rev-prod";
 var DB_NAME = "shorouk_hasr_v1";
 var DB_VER = 1;
 var LS_KEY = "shorouk_hasr_v1_data";
@@ -8598,6 +8645,7 @@ var Store = {
     return this.lsFlush();
   },
   lsFlush: function () {
+    if (window.__RV_WIPING) return Promise.resolve();
     try {
       var s = JSON.stringify({ moves: H.moves, batches: H.batches, meta: H.meta });
       if (s.length > 4.5e6) { say("⚠ المخزن الاحتياطي مليان — استخدم النسخة المنشورة"); }
@@ -11197,21 +11245,42 @@ function detRowHtml(m) {
 }
 
 /* بيكمّل صفوف التفصيل اللي مش معروضة على الشاشة، على دفعات، قبل الطباعة */
+function ensureFullDet() {
+  var tb = document.querySelector(".hsr-print #hsr-det-table tbody");
+  var all = window.__harasDet || [];
+  if (!tb || !all.length) return;
+  if (tb.getAttribute("data-full") === "1" && tb.querySelectorAll("tr").length === all.length) return;
+  tb.innerHTML = all.map(detRowHtml).join("");
+  tb.setAttribute("data-full", "1");
+  var note = document.getElementById("hsr-det-note");
+  if (note) note.textContent = "كل الحركات (" + fmtT(all.length) + ") جاهزة للطباعة.";
+}
 function fillHarasDet() {
   var tb = document.querySelector("#hsr-det-table tbody");
   var all = window.__harasDet || [];
   if (!tb || !all.length) return Promise.resolve();
+  if (tb.querySelectorAll("tr").length >= all.length) return Promise.resolve();
   if (tb.getAttribute("data-full") === "1") return Promise.resolve();
   var note = document.getElementById("hsr-det-note");
   var i = tb.querySelectorAll("tr").length;
   return new Promise(function (res) {
+    var bad = 0;
+    function finish() {
+      tb.setAttribute("data-full", "1");
+      if (note) note.textContent = "كل الحركات (" + fmtT(all.length) + ") جاهزة للطباعة." + (bad ? " — " + bad + " صف متعذّر" : "");
+      res();
+    }
     function step() {
-      var end = Math.min(i + 400, all.length), html = "";
-      for (; i < end; i++) html += detRowHtml(all[i]);
-      tb.insertAdjacentHTML("beforeend", html);
-      if (note) note.textContent = "بنجهز الطباعة… " + Math.round((i / all.length) * 100) + "%";
-      if (i < all.length) setTimeout(step, 0);
-      else { tb.setAttribute("data-full", "1"); if (note) note.textContent = "كل الحركات (" + fmtT(all.length) + ") جاهزة للطباعة."; res(); }
+      try {
+        var end = Math.min(i + 400, all.length), html = "";
+        for (; i < end; i++) {
+          try { html += detRowHtml(all[i]); }
+          catch (e) { bad++; }
+        }
+        if (html) tb.insertAdjacentHTML("beforeend", html);
+        if (note) note.textContent = "بنجهز الطباعة… " + Math.round((i / all.length) * 100) + "%";
+      } catch (e3) { bad++; }
+      if (i < all.length) setTimeout(step, 0); else finish();
     }
     step();
   });
@@ -11219,6 +11288,7 @@ function fillHarasDet() {
 
 function viewHaras() {
   var moves = fltMoves();
+  moves = moves.map(function (m) { if (!m) return m; if (m.unitBase) return m; var c = Object.assign({}, m); c.unitBase = m.unit || m.unitName || "—"; return c; });
   var A = aggOf(moves);
   var units = Object.keys(A.byUnit).sort();
   var locs = Object.keys(A.locs).sort(function (a, b) { return a.localeCompare(b, "ar"); });
@@ -11290,7 +11360,9 @@ function harasPrintFlow(btn) {
   var _pt = setInterval(function () {
     try { btn.textContent = "بنجهز الطباعة… " + Math.round((Date.now() - _pt0) / 1000) + " ثانية"; } catch (e) {}
   }, 1000);
-  var done = function () { try { clearInterval(_pt); } catch (e) {} btn.textContent = oldTxt; btn.removeAttribute("data-busy"); };
+  var _wd = null;
+  var done = function () { try { if (_wd) clearTimeout(_wd); } catch (e) {} try { clearInterval(_pt); } catch (e) {} btn.textContent = oldTxt; btn.removeAttribute("data-busy"); };
+  _wd = setTimeout(function () { try { done(); say("الطباعة اتأخرت — جرّب تاني"); } catch (e) {} }, 45000);
   /* لو الصفحات اتقسمت قبل كده، رجّع الجدول الأصلي كامل الأول — عشان الطباعة تطلع كل الحركات مش الـ٣٠٠ اللي على الشاشة */
   try {
     var pw = document.querySelector(".hsr-print");
@@ -11300,7 +11372,7 @@ function harasPrintFlow(btn) {
       if (np) np.removeAttribute("data-paged");
     }
   } catch (e) {}
-  fillHarasDet().then(function () { return paginatePrint(); }).then(function () {
+  (function () { try { var f = document.fonts; if (!f || !f.load) return Promise.resolve(); var w = ["400 12px \"Noto Kufi Arabic\"", "500 12px \"Noto Kufi Arabic\"", "700 12px \"Noto Kufi Arabic\"", "400 7.4pt \"Noto Kufi Arabic\"", "700 7.4pt \"Noto Kufi Arabic\""]; return Promise.all(w.map(function (x) { try { return f.load(x); } catch (e) { return null; } })).then(function () { return f.ready; }).then(function () { return new Promise(function (r) { setTimeout(r, 60); }); }); } catch (e) { return Promise.resolve(); } })().then(function () { return fillHarasDet().then(function () { ensureFullDet(); return paginatePrint(); }); }).then(function () { try { var _pgs = document.querySelectorAll(".hsr-print .hsr-page"); var _rows = document.querySelectorAll(".hsr-print .hsr-page-b #hsr-det-table tbody tr").length; var _want = (window.__harasDet || []).length; } catch (e) {} }).then(function () {
     try {
       if (window.__RVQRBLOCK) {
         var _pgs = document.querySelectorAll(".hsr-pages > *");
@@ -12165,8 +12237,8 @@ function bind() {
     var paint = function () {
       var t = ent.value;
       var wf = $("#w-from"), wt = $("#w-to");
-      if (wf) wf.style.display = (t === "purchase" || t === "opening" || t === "retSite") ? "none" : "";
-      if (wt) wt.style.display = (t === "issue" || t === "adjust" || t === "retVendor") ? "none" : "";
+      if (wf) { wf.style.display = (t === "purchase" || t === "opening" || t === "retSite") ? "none" : ""; if (wf.style.display === "none") { var _ff = $("#enf"); if (_ff) _ff.value = ""; } }
+      if (wt) { wt.style.display = (t === "issue" || t === "adjust" || t === "retVendor") ? "none" : ""; if (wt.style.display === "none") { var _tt = $("#ent2"); if (_tt) _tt.value = ""; } }
       checkEntry();
     };
     ent.onchange = paint;
@@ -12531,12 +12603,18 @@ function checkEntry() {
     else if (from === to) { msgs.push(["bad", "التحويل لازم يكون بين موقعين مختلفين"]); ok = false; }
   }
   if (date && date > isoToday()) { msgs.push(["bad", "تاريخ الحركة في المستقبل — مش مسموح"]); ok = false; }
+  var _dir = (TYPES[t] || {}).dir;
+  var _need = t === "transfer" ? (from || to) : (_dir === "out" ? from : to);
+  if (!_need) { msgs.push(["bad", (_dir === "out" ? "اختار «من موقع»" : "اختار «إلى موقع»") + " — الحفظ مش هيكمل من غيره"]); ok = false; }
+  if (!code) { msgs.push(["bad", "اكتب كود البند أو اسمه"]); ok = false; }
+  if (!(qty > 0)) { msgs.push(["bad", "الكمية لازم أكبر من صفر"]); ok = false; }
+  if (!date) { msgs.push(["bad", "اختار تاريخ الحركة"]); ok = false; }
   if (code) {
     var loc = t === "transfer" ? from : (TYPES[t] && TYPES[t].dir === "out" ? from : to) || from || to;
     var b = bookGet(loc, code);
     if (!b) msgs.push(["warn", "البند ده مش في دفتر الموقع " + (loc || "") + " — ينفع تكمل وبيتعلم «مش في الدفتر»"]);
     else if (unit && unitBase(b.unit) !== unitBase(unit)) msgs.push(["warn", "وحدة البند في الدفتر (" + b.unit + ") غير اللي بتكتبها (" + unit + ")"]);
-    else if (b && b.book != null) msgs.push(["ok", "الرصيد الدفتري في " + loc + ": " + fmtN(b.book) + " " + (b.unit || "")]);
+    else if (b && b.book != null) msgs.push(["ok", "الرصيد الدفتري في " + loc + ": " + fmtT(b.book) + " " + (b.unit || "")]);
   }
   if (qty && !isFinite(qty)) { msgs.push(["bad", "الكمية مش رقم"]); ok = false; }
   box.innerHTML = msgs.map(function (m) { return '<div class="hsr-chk-' + m[0] + '">' + (m[0] === "ok" ? "✓ " : m[0] === "warn" ? "⚠ " : "✕ ") + esc2(m[1]) + "</div>"; }).join("");
@@ -12559,12 +12637,14 @@ function saveEntry() {
   if (!loc) { say("اختار الموقع"); return; }
   if (t === "transfer" && from === to) { say("التحويل لازم بين موقعين مختلفين"); return; }
   var b = bookGet(loc, code);
-  if (!b) { if (!confirm("البند مش في دفتر الموقع. تحب تكمل وتسجله كبند مش في الدفتر؟")) return; }
+  if (!b && !window.__entForce) { window.__entForce = 1; try { var _c = $("#enchk"); if (_c) _c.innerHTML += '<div class="hsr-chk-warn">⚠ البند مش في دفتر الموقع — اضغط «حفظ الحركة» تاني لو عايز تسجله كبند مش في الدفتر.</div>'; var _sb = $("#ensave"); if (_sb) _sb.textContent = "حفظ الحركة (البند مش في الدفتر)"; } catch (e) {} return; }
+  window.__entForce = 0;
   var ub = unitBase(unit || (b && b.unit) || "");
   var dup = H.moves.find(function (m) {
     return m.status !== "void" && dupKey(m.docRef, m.code, m.date, m.qty) === dupKey(ref, code, date, qty) && ref;
   });
-  if (dup && !confirm("فيه حركة بنفس المرجع والبند والتاريخ والكمية — تحب تضيفها برضه؟")) return;
+  if (dup && !window.__entDup) { window.__entDup = 1; try { var _c2 = $("#enchk"); if (_c2) _c2.innerHTML += '<div class="hsr-chk-warn">⚠ فيه حركة بنفس المرجع والبند والتاريخ والكمية — اضغط «حفظ الحركة» تاني للإضافة.</div>'; } catch (e) {} return; }
+  window.__entDup = 0;
   if (!ref) {
     var seq = (H.meta.seq || 0) + 1;
     Store.setMeta("seq", seq);
@@ -14504,7 +14584,11 @@ function decPrintDoc() {
     ".hsr-printwrap{display:block!important;overflow:visible!important}.hsr-pfoot{position:static!important}" +
     ".hsr-t{width:100%;border-collapse:collapse;font-size:10pt}.hsr-t th,.hsr-t td{border:1px solid #cfd8e3;padding:4px 6px;text-align:right}" +
     ".hsr-t thead th{background:#0f3d5e;color:#fff}.hsr-ph{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}" +
-    ".hsr-plogo{width:34px;height:34px;border-radius:50%}";
+    ".hsr-plogo{width:34px;height:34px;border-radius:50%}" +
+    ".dec-wrap,.dec-wrap>thead>tr>th,.dec-wrap>tbody>tr>td{width:100%!important;max-width:100%!important;box-sizing:border-box}" +
+    ".hsr-print,.hsr-printwrap{width:100%!important;max-width:100%!important;box-sizing:border-box}" +
+    ".hsr-t{table-layout:fixed!important;width:100%!important;max-width:100%!important}" +
+    ".hsr-t th,.hsr-t td{white-space:normal!important;overflow-wrap:break-word!important;word-break:break-word}";
   var bar = '<div class="dec-printbar">أرقام من بيانات التطبيق على الجهاز ده — قراءة فقط</div>';
   return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>تقرير</title><style>' + css + "\n" + extra +
     '</style></head><body><table class="dec-wrap"><thead><tr><th>' + bar + '</th></tr></thead><tbody><tr><td>' + card.outerHTML + "</td></tr></tbody></table></body></html>";
@@ -15319,6 +15403,9 @@ var REV = (function () {
     }
     if (mode === "replace" && Array.isArray(j.locks)) { LK.k = j.locks; saveLk(); }
     if (mode === "replace" && Array.isArray(j.reviews)) { RVS.s = j.reviews; saveRv(); }
+    if (mode === "replace" && j.decisions && typeof j.decisions === "object") {
+      try { localStorage.setItem("shorouk_dec_v1", JSON.stringify(j.decisions)); } catch (e) {}
+    }
   }
 
   function saveBlob(blob, name) {
@@ -18824,7 +18911,7 @@ var REV = (function () {
       "<ul>" +
       "<li>كل البنود والأكواد وقاعدة الأكواد</li>" +
       "<li>كل عمليات العدّ والعدّادات وأسماء العدّادين</li>" +
-      "<li>كل المهام وقوائم الجرد وبيانات «حصر وتحليل»</li>" +
+      "<li>كل المهام وقوائم الجرد وبيانات «حصر وتحليل» — دي مش جوّه النسخة الاحتياطية، لو محتاجها اعمل تصدير من تبويبها الأول</li>" +
       "<li>السلة (المحذوف) وكل الحركات وسجل الكشف</li>" +
       "<li>سجل المراجعة وكل الأقفال وأسماء المراجعين وحالة المراجعة</li>" +
       "<li>اللقطات المحفوظة واسم العدّاد وإعدادات المزامنة وكود الجهاز وقفل التبويب</li>" +
@@ -18838,13 +18925,35 @@ var REV = (function () {
         : '<div class="mut">المزامنة مش شغالة على الجهاز ده، فالتصفير بيأثر على الجهاز ده بس.</div>') +
       '<div class="mut">للتأكيد اكتب <b>' + WORD + "</b> تحت:</div>" +
       '<input id="rvFsW" type="text" autocomplete="off" placeholder="اكتب: ' + WORD + '">' +
-      '<div class="rowb"><button class="no" id="rvFsNo">إلغاء</button><button class="ok" id="rvFsYes" disabled>اعمل النسخة وابدأ من جديد</button></div>' +
+      '<div class="rowb"><button class="no" id="rvFsNo">إلغاء</button><button class="no" id="rvFsYes" disabled>امسح كل البيانات وابدأ من جديد</button></div>' +
       "</div>";
     document.body.appendChild(m);
     var w = m.querySelector("#rvFsW"), ok = m.querySelector("#rvFsYes");
-    w.oninput = function () { ok.disabled = w.value.trim() !== WORD; };
+    var _norm = function (s) {
+      return String(s == null ? "" : s).replace(/[\u064B-\u0652\u0640]/g, "")
+        .replace(/[\u0623\u0625\u0622]/g, "\u0627").replace(/\u0649/g, "\u064A").replace(/\u0629/g, "\u0647")
+        .replace(/\s+/g, " ").trim();
+    };
+    var _okWords = ["بداية نضيفة"].map(_norm);
+    var _hint = document.createElement("div");
+    _hint.id = "rvFsHint";
+    _hint.className = "mut";
+    _hint.style.margin = "4px 0 8px";
+    if (w && w.parentNode) w.parentNode.insertBefore(_hint, w.nextSibling);
+    var _match = function () { return _okWords.indexOf(_norm(w.value)) >= 0; };
+    var _paint = function () {
+      var on = _match();
+      if (ok) ok.disabled = !on;
+      if (_hint) { _hint.textContent = on ? "\u2713 \u0627\u0644\u0646\u0635 \u0645\u0637\u0627\u0628\u0642 \u2014 \u0627\u0636\u063a\u0637 \u0627\u0644\u0632\u0631\u0627\u0631 \u062a\u062d\u062a" : "\u0644\u0633\u0647 \u0645\u0634 \u0645\u0637\u0627\u0628\u0642 \u2014 \u0627\u0643\u062a\u0628 \u0628\u0627\u0644\u062d\u0631\u0641: " + WORD; _hint.style.color = on ? "#0f3d2e" : "#8a1f16"; }
+      return on;
+    };
+    w.oninput = _paint;
+    _paint();
     m.querySelector("#rvFsNo").onclick = close;
-    ok.onclick = function () { close(); backupThenAsk(); };
+    ok.onclick = function () {
+      if (!_match()) { try { var _h = document.querySelector("#rvFsHint"); if (_h) { _h.textContent = "\u0645\u0634 \u0647\u064a\u062a\u0645\u0633\u062d \u062d\u0627\u062c\u0629 \u2014 \u0627\u0643\u062a\u0628 \u0628\u0627\u0644\u062d\u0631\u0641: " + WORD; _h.style.color = "#8a1f16"; } } catch (e) {} return; }
+      close(); backupThenAsk();
+    };
   }
 
   function backupThenAsk() {
@@ -18880,26 +18989,25 @@ var REV = (function () {
     }
     css();
     close();
-    var m2 = document.createElement("div");
-    m2.id = "rvFsM";
-    m2.innerHTML =
-      '<div class="bx"><h3>النسخة نزلت — شوفها الأول</h3>' +
-      '<div class="ok2">الملف: <b dir="ltr">' + name + "</b><br>مكانه: مجلد التنزيلات في المتصفح/الموبايل. الحجم: " + Math.round(json.length / 1024) + " كيلوبايت.</div>" +
-      '<div class="warn">لو الملف مش موجود في التنزيلات، متكملش — اضغط إلغاء وجرّب تاني.</div>' +
-      '<div class="rowb"><button class="no" id="rvFsCancel2">إلغاء</button><button class="ok" id="rvFsDo2">الملف عندي — ابدأ من جديد</button></div></div>';
-    document.body.appendChild(m2);
-    m2.querySelector("#rvFsCancel2").onclick = close;
-    m2.querySelector("#rvFsDo2").onclick = function () { close(); doWipe(); };
+    doWipe();
   }
 
   function clearAll() {
+    window.__RV_WIPING = true;
+    try { if (window.__RV_WIPE_STATE) window.__RV_WIPE_STATE(); } catch (e) {}
+    try { if (window.H && window.H.db && window.H.db.close) { window.H.db.close(); window.H.db = null; } } catch (e) {}
+    try { if (window.Store && window.Store.db && window.Store.db.close) { window.Store.db.close(); window.Store.db = null; } } catch (e) {}
+    try { document.dispatchEvent(new Event("rv-wipe-close")); } catch (e) {}
+    try { if (window.__RV_CLOSE_SNAPDB) window.__RV_CLOSE_SNAPDB(); } catch (e) {}
+    try { if (window.__RV_CODEDB && window.__RV_CODEDB.close) { window.__RV_CODEDB.close(); window.__RV_CODEDB = null; } } catch (e) {}
     var ks = [];
     try {
       for (var i = 0; i < localStorage.length; i++) {
         var k = localStorage.key(i);
-        if (/^shorouk_|^snap_|^cc_dev$|^hasr_/i.test(k || "")) ks.push(k);
+        if (/^(shorouk_|snap|cc_|hasr_|hsr_|factory_|dec_|__t_)/i.test(k || "")) ks.push(k);
       }
       ks.forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} });
+      ["shorouk_inventory_v1", "shorouk_hasr_v1_data", "shorouk_dec_v1", "shorouk_backup_notice_v1"].forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} });
       try { sessionStorage.clear(); } catch (e) {}
     } catch (e) {}
     var dbs = ["shorouk_hasr_v1", "shorouk_snap", "shorouk_codes_v1", "shorouk_inventory_v1"];
@@ -18920,10 +19028,11 @@ var REV = (function () {
     b.id = "rvFsM";
     b.innerHTML = '<div class="bx" style="text-align:center"><h3>بيمسح…</h3><div class="mut">استنى لحظة، مفيش حاجة محتاجة منك.</div></div>';
     document.body.appendChild(b);
-    clearAll().then(function () {
+    var _go = function () {
       try { localStorage.setItem("shorouk_fresh_at", String(Date.now())); } catch (e) {}
-      setTimeout(function () { location.replace(location.pathname + "?fresh=1"); }, 400);
-    });
+      setTimeout(function () { try { location.replace(location.pathname + "?fresh=1"); } catch (e) { try { location.reload(); } catch (e2) {} } }, 400);
+    };
+    clearAll().then(_go).catch(_go);
   }
 
   window.vData = function () {
@@ -19314,8 +19423,8 @@ var REV = (function () {
       var q2 = document.getElementById("tmq");
       if (q2) { q2.focus(); try { q2.setSelectionRange(pos, pos); } catch (_) {} }
     };
-    document.getElementById("tml").onchange = function (e) { LIM = 150; mLoc = e.target.value; mTask = ""; mCat = ""; mUnit = ""; mQ = ""; draw(); };
-    document.getElementById("tmt").onchange = function (e) { LIM = 150; mTask = e.target.value; draw(); };
+    document.getElementById("tml").onchange = function (e) { LIM = 150; mLoc = e.target.value; mTask = ""; mCat = ""; mUnit = ""; mQ = ""; closePad(); draw(); };
+    document.getElementById("tmt").onchange = function (e) { LIM = 150; mTask = e.target.value; closePad(); draw(); };
     if (document.getElementById("tmc")) document.getElementById("tmc").onchange = function (e) { LIM = 150; mCat = e.target.value; draw(); };
     if (document.getElementById("tmu")) document.getElementById("tmu").onchange = function (e) { LIM = 150; mUnit = e.target.value; draw(); };
     document.getElementById("tmeye").onclick = function () {
@@ -19332,20 +19441,57 @@ var REV = (function () {
     document.querySelectorAll(".tmcard").forEach(function (c) {
       c.onclick = function (e) { if (e.target.tagName === "BUTTON") return; openPad(c.getAttribute("data-code"), all); };
     });
-    document.querySelectorAll("[data-plus]").forEach(function (b) {
-      b.onclick = function () {
-        var r = all.find(function (x) { return x.code === b.getAttribute("data-plus"); });
-        var o = ownOf(r);
-        save(r, (o == null ? 0 : o) + 1);
+    /* + / − : الرقم الجديد بيتحسب من الحالة الحية مش من نسخة وقت الرسم */
+    function bump(code, dir, quiet) {
+      var r = liveRow(code) || all.find(function (x) { return x.code === code; });
+      if (!r) return false;
+      var o = ownOf(r);
+      var nv = (o == null ? 0 : o) + dir;
+      if (quiet) return saveQuiet(r, nv);
+      save(r, nv);
+      return true;
+    }
+    function bindStepper(b, dir) {
+      var code = b.getAttribute(dir > 0 ? "data-plus" : "data-minus");
+      var holdT = null, repT = null, longPress = false;
+      function stop() {
+        if (holdT) { clearTimeout(holdT); holdT = null; }
+        if (repT) { clearInterval(repT); repT = null; }
+      }
+      b.onclick = function (e) {
+        if (longPress) { longPress = false; return; }
+        bump(code, dir, false);
       };
-    });
-    document.querySelectorAll("[data-minus]").forEach(function (b) {
-      b.onclick = function () {
-        var r = all.find(function (x) { return x.code === b.getAttribute("data-minus"); });
-        var o = ownOf(r);
-        save(r, (o == null ? 0 : o) - 1);
-      };
-    });
+      if (dir > 0) {
+        b.addEventListener("pointerdown", function () {
+          stop();
+          holdT = setTimeout(function () {
+            longPress = true;
+            repT = setInterval(function () {
+              if (bump(code, 1, true)) {
+                try { if (navigator.vibrate) navigator.vibrate(8); } catch (e) {}
+                var card = document.querySelector('.tmcard[data-code="' + code + '"]');
+                var lr = liveRow(code);
+                if (card && lr) {
+                  var vEl = card.querySelector(".v"), wEl = card.querySelector(".who");
+                  if (vEl) vEl.textContent = fmt(ownOf(lr) == null ? 0 : ownOf(lr));
+                  if (wEl) wEl.textContent = "مجرودك";
+                }
+              }
+            }, 150);
+          }, 400);
+        });
+        ["pointerup", "pointercancel", "pointerleave"].forEach(function (ev) {
+          b.addEventListener(ev, function () {
+            var was = !!repT;
+            stop();
+            if (was || longPress) { longPress = false; draw(); }
+          });
+        });
+      }
+    }
+    document.querySelectorAll("[data-plus]").forEach(function (b) { bindStepper(b, 1); });
+    document.querySelectorAll("[data-minus]").forEach(function (b) { bindStepper(b, -1); });
     document.getElementById("tmxl").onclick = function () { try { exportReport([mLoc], mTask || null); } catch (e) {} };
     document.getElementById("tmpr").onclick = function () {
       try { printSheet(!!(document.getElementById("tmprb") || {}).checked, !!(document.getElementById("tmprc") || {}).checked); } catch (e) {}
@@ -19398,13 +19544,62 @@ var REV = (function () {
     if (cur) openPad(cur, all, true);
   }
 
+  function meName() { try { return me() || ""; } catch (e) { return ""; } }
+
+  function clearToast() {
+    toastMsg = "";
+    toastAt = 0;
+    var t = document.getElementById("tmtoast");
+    if (t) t.classList.remove("on");
+    var m = document.getElementById("tmmsg");
+    if (m) m.textContent = "";
+  }
+
+  /* بوابة اسم العدّاد: ممنوع حفظ صامت وممنوع رسالة نجاح كاذبة */
+  function nameGate() {
+    clearToast();
+    var w = document.getElementById("tmnamegate");
+    if (!w) {
+      w = document.createElement("div");
+      w.id = "tmnamegate";
+      w.style.cssText = "position:fixed;inset:0;background:rgba(8,18,28,.6);z-index:95;display:flex;align-items:center;justify-content:center;padding:16px";
+      w.innerHTML = '<div style="background:var(--card);color:var(--tx);border-radius:16px;max-width:420px;width:100%;padding:16px;box-shadow:0 18px 40px rgba(0,0,0,.4)">' +
+        '<h2 style="margin:0 0 6px;font-size:17px">⚠ اسم العدّاد مش متسجل</h2>' +
+        '<p class="mut" style="margin:0 0 10px;font-size:12.5px;line-height:1.6">من غير اسم العدّاد مفيش رقم بيتحفظ. اكتب اسمك الأول (مرة واحدة على الجهاز ده) وبعدها عدّ عادي.</p>' +
+        '<input id="tmnamin" placeholder="اسمك (مثال: محمد)" style="width:100%">' +
+        '<div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">' +
+          '<button class="b" id="tmnamsave">حفظ الاسم</button>' +
+          '<button class="b sec" id="tmnamedel">إلغاء</button>' +
+        "</div></div>";
+      document.body.appendChild(w);
+      document.getElementById("tmnamedel").onclick = function () { w.remove(); };
+      document.getElementById("tmnamsave").onclick = function () {
+        var i = document.getElementById("tmnamin");
+        var v = ((i || {}).value || "").trim();
+        if (!v) { try { toast("اكتب الاسم الأول"); } catch (e) {} return; }
+        S.settings = S.settings || {};
+        S.settings.counter = v;
+        saveNow();
+        w.remove();
+        try { toast("اتسجل اسم العدّاد: " + v); } catch (e) {}
+        draw();
+      };
+      var inp = document.getElementById("tmnamin");
+      if (inp) {
+        inp.onkeydown = function (e) { if (e.key === "Enter") { e.preventDefault(); document.getElementById("tmnamsave").click(); } };
+        setTimeout(function () { try { inp.focus(); } catch (e) {} }, 60);
+      }
+    }
+  }
+
   function save(r, v) {
     if (v == null || !isFinite(v)) return;
     if (v < 0) { toast("الكمية مش ممكن تكون بالسالب"); return; }
+    if (!meName()) { nameGate(); return; }
     var before = ownOf(r);
     var ok = false;
     try { ok = setCount(mLoc, r.code, r.name, v, mTask || null); } catch (e) { ok = false; }
-    if (!ok) return;
+    if (!ok) { clearToast(); return; }
     last = { code: r.code, prev: before };
     toastMsg = "اتسجل " + fmt(v) + " في " + r.code;
     toastAt = Date.now();
@@ -19424,6 +19619,24 @@ var REV = (function () {
     for (var j = 0; j < rows.length; j++) if (!rows[j].hasCount && rows[j].code !== code) return rows[j];
     return null;
   }
+  function saveQuiet(r, v) {
+    if (v == null || !isFinite(v) || v < 0) return false;
+    if (!meName()) { nameGate(); return false; }
+    var ok = false;
+    try { ok = setCount(mLoc, r.code, r.name, v, mTask || null); } catch (e) { ok = false; }
+    if (!ok) { clearToast(); return false; }
+    last = { code: r.code, prev: ownOf(r) };
+    return true;
+  }
+
+  function liveRow(code) {
+    try {
+      var rs = report(mLoc, mTask || null);
+      for (var i = 0; i < rs.length; i++) if (rs[i].code === code) return rs[i];
+    } catch (e) {}
+    return null;
+  }
+
   function openPad(code, all, keep) {
     if (mAdd) return;
     var r = (all || report(mLoc, mTask || null)).find(function (x) { return x.code === code; });
@@ -19448,6 +19661,7 @@ var REV = (function () {
             ? " · خلاف بين عدّادين — " + (r.counters || []).map(function (c) { return esc(c.name) + " " + fmt(c.qty); }).join(" / ")
             : (o != null ? " · مجرودك الحالي " + fmt(o) : (r.hasCount ? " · سجّله غيرك" : " · لسه ما اتجردش"))) + "</div>" +
         '<div class="disp" id="tmdisp">' + (buf || "0") + "</div>" +
+        '<div class="mut" style="font-size:11.5px;margin:-2px 0 8px;text-align:center;line-height:1.6">بيسجل لوحده بعد ٣ ثواني من آخر رقم — أو دوس «تم»</div>' +
         '<div class="tmkeys">' +
           [1,2,3,4,5,6,7,8,9].map(function (n) { return '<button data-k="' + n + '">' + n + "</button>"; }).join("") +
           '<button data-k=".">.</button><button data-k="0">0</button><button class="del" data-k="del">حذف</button>' +
@@ -19461,23 +19675,29 @@ var REV = (function () {
     document.body.appendChild(w);
     w.onclick = function (e) { if (e.target === w) closePad(); };
     var disp = document.getElementById("tmdisp");
+    var autoT = null;
+    function commitPad() {
+      if (autoT) { clearTimeout(autoT); autoT = null; }
+      if (buf === "") { try { toast("اكتب الرقم الأول"); } catch (e) {} return; }
+      var v = Number(buf);
+      if (!isFinite(v)) return;
+      buf = "";
+      save(r, v);
+      var rows2 = report(mLoc, mTask || null);
+      var nx2 = nextAfter(code, rows2);
+      if (nx2) openPad(nx2.code, rows2); else closePad();
+    }
+
     w.querySelectorAll("[data-k]").forEach(function (b) {
       b.onclick = function () {
         var k = b.getAttribute("data-k");
-        if (k === "ok") {
-          if (buf === "") { try { toast("اكتب الرقم الأول"); } catch (e) {} return; }
-          var v = Number(buf);
-          if (!isFinite(v)) return;
-          save(r, v);
-          var rows2 = report(mLoc, mTask || null);
-          var nx2 = nextAfter(code, rows2);
-          if (nx2) openPad(nx2.code, rows2); else closePad();
-          return;
-        }
+        if (k === "ok") { commitPad(); return; }
         if (k === "del") { buf = buf.slice(0, -1); fresh = false; }
         else if (k === ".") { if (fresh) { buf = "0."; fresh = false; } else if (buf.indexOf(".") < 0) buf = (buf || "0") + "."; }
         else { if (fresh) { buf = String(k); fresh = false; } else buf += k; }
         disp.textContent = buf || "0";
+        if (autoT) { clearTimeout(autoT); autoT = null; }
+        if (buf !== "") autoT = setTimeout(function () { if (buf !== "") commitPad(); }, 3000);
       };
     });
     var clrB = document.getElementById("tmclr");
@@ -19496,7 +19716,12 @@ var REV = (function () {
       if (nx3) openPad(nx3.code, rows3); else closePad();
     };
   }
-  function closePad() { cur = null; var w = document.getElementById("tmsheet"); if (w) w.remove(); }
+  function closePad() {
+    cur = null;
+    try { if (window.__tmAutoT) { clearTimeout(window.__tmAutoT); window.__tmAutoT = null; } } catch (e) {}
+    var w = document.getElementById("tmsheet");
+    if (w) w.remove();
+  }
 
   window.vManual = function () {
     if (mAdd && typeof orig === "function") return orig.apply(window, arguments);
@@ -19512,6 +19737,7 @@ var REV = (function () {
 /* ===== تحسينات الواجهة: تبويب «الجرد» — خانة الكود الأول، زر المسح تحت الإيد، وسطر آخر عدّ ===== */
 (function () {
   var orig = window.vScan;
+  var autoFlipped = false;
 
   function lastMine() {
     try {
@@ -19548,6 +19774,38 @@ var REV = (function () {
       : "لسه ما سجلتش عدّ في المهمة دي — ابدأ بمسح كود أو كتابته فوق.";
     var host = document.getElementById("sug") || card;
     host.parentNode.insertBefore(fb, host.nextSibling);
+
+    /* 4) تسجيل تلقائي مفعّل افتراضيًا + بيان واضح على الشاشة */
+    try {
+      var TOUCH = "cc_auto_touched";
+      var touched = false;
+      try { touched = localStorage.getItem(TOUCH) === "1"; } catch (e) {}
+      if (!touched && S.settings && !S.settings.auto) { S.settings.auto = true; save(); autoFlipped = true; }
+    } catch (e) {}
+    var autoBox = document.getElementById("auto");
+    if (autoBox) {
+      var chip = document.getElementById("tmauto");
+      if (!chip) {
+        chip = document.createElement("div");
+        chip.id = "tmauto";
+        chip.style.cssText = "margin-top:6px;font-size:12.5px;font-weight:700;line-height:1.5";
+        var host0 = autoBox.closest("label") || autoBox.parentElement;
+        if (host0 && host0.parentNode) host0.parentNode.insertBefore(chip, host0.nextSibling);
+        autoBox.addEventListener("change", function () {
+          try { localStorage.setItem("cc_auto_touched", "1"); } catch (e) {}
+          setTimeout(tweak, 60);
+        });
+      }
+      chip.textContent = autoBox.checked
+        ? "✓ التسجيل التلقائي شغال — كل مسح بيتسجل +1 لوحده (صوت + اهتزاز)"
+        : "التسجيل التلقائي مقفول — كل مسح محتاج تأكيد";
+      chip.style.color = autoBox.checked ? "var(--ok)" : "var(--mut)";
+    }
+    if (autoFlipped) {
+      autoFlipped = false;
+      setTimeout(function () { try { window.vScan(); } catch (e) {} }, 40);
+      return;
+    }
 
     /* 3) أول ما تركز في الخانة، خلّيها هي وزر المسح في نص الشاشة فوق الكيبورد */
     code.addEventListener("focus", function () {
@@ -20369,6 +20627,688 @@ var REV = (function () {
 
 </script>
 <script>
+/* ---- تحسينات الواجهة — طبقة عرض فوق منطق الإنتاج، بدون أي تغيير في الحساب ---- */
+/* ===== إصلاح الطباعة: تنفيذ الطباعة بعد ما المحتوى ياخد حجمه على الشاشة =====
+   المشكلة: كل مسارات الطباعة بتنادي window.print() في نفس اللحظة بعد بناء صفحة
+   الطباعة، فالعنصر بيروح للمتصفح بارتفاع 0 → معاينة فاضية → إعادة فتح.
+   الحل: قفل مركزي + انتظار إطارين رسم + 150 مللي قبل النداء الفعلي. */
+(function () {
+  if (window.__tmPrintGuard) return;
+  window.__tmPrintGuard = true;
+
+  var realPrint = window.print ? window.print.bind(window) : null;
+  if (!realPrint) return;
+
+  var busy = false;
+  var log = (window.__tmPrintLog = window.__tmPrintLog || []);
+
+  function heightOf() {
+    var pa = document.getElementById("printarea");
+    if (!pa) return -1;
+    try { return Math.round(pa.getBoundingClientRect().height); } catch (e) { return -1; }
+  }
+
+  function release() {
+    setTimeout(function () { busy = false; }, 1200);
+  }
+
+  try {
+    window.addEventListener("afterprint", function () { busy = false; });
+  } catch (e) {}
+
+  window.print = function () {
+    if (busy) return; /* ممنوع أي نداء تاني أثناء الانتظار أو أثناء الطباعة */
+    busy = true;
+    try { void document.body.offsetHeight; } catch (e) {} /* إجبار layout */
+    var fire = function () {
+      try { log.push({ t: Date.now(), h: heightOf() }); } catch (e) {}
+      try { realPrint(); } catch (e) {}
+      release();
+    };
+    try {
+      requestAnimationFrame(function () {
+        requestAnimationFrame(function () { setTimeout(fire, 150); });
+      });
+    } catch (e) {
+      setTimeout(fire, 200);
+    }
+  };
+})();
+
+</script>
+<script>
+/* ---- تحسينات الواجهة — طبقة عرض فوق منطق الإنتاج، بدون أي تغيير في الحساب ---- */
+/* ===== تقرير التصنيف: زرار طباعة A4 + توحيد حالة «مفيش خلاف» ===== */
+(function () {
+  function esc2(v) { try { return esc(v == null ? "" : String(v)); } catch (e) { return String(v == null ? "" : v); } }
+  function fmt2(v) { try { return fmt(v); } catch (e) { return String(v); } }
+
+  function dayStr() {
+    var d = new Date(), p = function (n) { return String(n).padStart(2, "0"); };
+    return p(d.getDate()) + "/" + p(d.getMonth() + 1) + "/" + d.getFullYear();
+  }
+
+  /* يبني صفحة A4 بنفس شكل كشف الجرد (نفس الكلاسات) */
+  function a4(opts) {
+    var old = document.getElementById("printarea");
+    if (old) old.remove();
+    var logo = (document.querySelector("header .hd img") || {}).src || "";
+    var top = '<div class="ph"><img class="plogo" src="' + logo + '" alt="">' +
+      '<div class="pht"><div class="ph1">الشروق للهندسة والتجارة والمقاولات — قسم المخازن</div>' +
+      '<div class="ph2">' + esc2(opts.title) + "</div>" +
+      '<div class="ph3">' + opts.sub + "</div></div></div>";
+    var el = document.createElement("div");
+    el.id = "printarea";
+    el.dir = "rtl";
+    el.innerHTML = '<div class="pg">' + top +
+      '<table class="rptp"><tbody>' + opts.head + opts.rows + "</tbody></table>" +
+      '<div class="sig"><span>أمين المخزن: ..................................</span><span>المراجع: ..................................</span><span>مدير المخازن: ......................</span></div>' +
+      '<div class="pf"><span>صفحة 1 من 1</span></div></div>';
+    document.body.appendChild(el);
+    var rm = function () {
+      var x = document.getElementById("printarea");
+      if (x) x.remove();
+    };
+    try { window.addEventListener("afterprint", rm, { once: true }); } catch (e) {}
+    setTimeout(rm, 120000);
+    try { window.print(); } catch (e) {}
+  }
+
+  function clsData() {
+    var d = window.__rpt || {};
+    var rows = (d.rows || []).slice();
+    if (!rows.length) return null;
+    var map = {};
+    rows.forEach(function (r) {
+      var k = r.cat || "بدون تصنيف";
+      var o = map[k] || (map[k] = { cat: k, n: 0, ok: 0, short: 0, over: 0, none: 0 });
+      o.n++;
+      if (!r.hasCount) o.none++;
+      else if (r.status === "ok") o.ok++;
+      else if (r.status === "short") o.short++;
+      else if (r.status === "over") o.over++;
+    });
+    return { loc: d.loc || "", list: Object.keys(map).map(function (k) { return map[k]; }).sort(function (a, b) { return b.n - a.n; }) };
+  }
+
+  function printCls() {
+    var data = clsData();
+    if (!data) { try { toast("مفيش بنود في التقرير"); } catch (e) {} return; }
+    var head = '<tr class="hr"><td>التصنيف</td><td>البنود</td><td>مطابق</td><td>عجز</td><td>زيادة</td><td>لم يُجرد</td></tr>';
+    var tot = { n: 0, ok: 0, short: 0, over: 0, none: 0 };
+    var rows = data.list.map(function (o) {
+      tot.n += o.n; tot.ok += o.ok; tot.short += o.short; tot.over += o.over; tot.none += o.none;
+      return "<tr><td>" + esc2(o.cat) + '</td><td dir="ltr">' + fmt2(o.n) + '</td><td dir="ltr">' + fmt2(o.ok) +
+        '</td><td dir="ltr">' + fmt2(o.short) + '</td><td dir="ltr">' + fmt2(o.over) + '</td><td dir="ltr">' + fmt2(o.none) + "</td></tr>";
+    }).join("");
+    rows += '<tr><td><b>الإجمالي</b></td><td dir="ltr"><b>' + fmt2(tot.n) + '</b></td><td dir="ltr"><b>' + fmt2(tot.ok) +
+      '</b></td><td dir="ltr"><b>' + fmt2(tot.short) + '</b></td><td dir="ltr"><b>' + fmt2(tot.over) + '</b></td><td dir="ltr"><b>' + fmt2(tot.none) + "</b></td></tr>";
+    a4({
+      title: "تقرير التصنيف",
+      sub: "الموقع: <b>" + esc2(data.loc) + "</b> — التاريخ: " + dayStr() + " — عدد التصنيفات: " + fmt2(data.list.length),
+      head: head,
+      rows: rows
+    });
+  }
+
+  function enhance() {
+    var app = document.getElementById("app");
+    if (!app) return;
+    /* 1) زرار طباعة جوه كارت «حسب التصنيف» */
+    var cards = app.querySelectorAll(".card");
+    for (var i = 0; i < cards.length; i++) {
+      var h = cards[i].querySelector("h2");
+      if (!h || (h.textContent || "").trim().indexOf("حسب التصنيف") < 0) continue;
+      if (cards[i].querySelector("#clprint2")) break;
+      var row = cards[i].querySelector(".row") || cards[i];
+      var b = document.createElement("button");
+      b.className = "b sec sm";
+      b.id = "clprint2";
+      b.type = "button";
+      b.style.marginTop = "8px";
+      b.textContent = "🖨 طباعة التصنيف";
+      b.onclick = printCls;
+      cards[i].appendChild(b);
+      break;
+    }
+    /* 2) توحيد شكل «مفيش خلاف» مع الحالات الفاضية التانية */
+    var cs = app.querySelectorAll(".card");
+    for (var j = 0; j < cs.length; j++) {
+      var h2 = cs[j].querySelector("h2");
+      if (!h2 || (h2.textContent || "").trim().indexOf("خلاف العدّادين") < 0) continue;
+      var box = cs[j].querySelector(".res.ok");
+      if (!box) continue;
+      var p = document.createElement("div");
+      p.className = "mut";
+      p.style.cssText = "text-align:center;padding:10px 0;margin:0";
+      p.textContent = "مفيش أي بند فيه خلاف بين العدّادين — كل البنود متطابقة.";
+      box.parentNode.replaceChild(p, box);
+      break;
+    }
+  }
+
+  if (typeof window.vReports === "function") {
+    var o = window.vReports;
+    window.vReports = function () {
+      var r = o.apply(window, arguments);
+      setTimeout(enhance, 200);
+      return r;
+    };
+  }
+})();
+
+</script>
+<script>
+/* ---- تحسينات الواجهة — طبقة عرض فوق منطق الإنتاج، بدون أي تغيير في الحساب ---- *//* ===== الطباعة: ورقة تقرير الموقع تطلع بنفس مقاس ورقة كشف الجرد بالحرف =====
+   السبب اللي اتأكد بالقياس: زرار «طباعة التقرير» بيمر على معاينة الورقة اللي بتضيف كلاس rv-pv
+   على #printarea، وكلاس المعاينة ده كان بيغلب تنسيق الطباعة:
+     - .pg كان بياخد padding 10mm 8mm + max-width 820px بدل مقاس الورقة → الورقة أعرض من منطقة الطباعة
+       فالمتصفح يصغّرها، والجدول يطول فيطلع على صفحات أكتر (124 بند = 8 صفحات بدل 5)
+     - .pg كان بياخد display:block بدل flex → الفوتر مايتلزقش في آخر الورقة
+     - و zoom المعاينة (على الموبايل) كان بيفضل شغّال وقت الطباعة → الورقة تطلع 43%
+   الإصلاح: (1) إلغاء كل تأثير المعاينة وقت الطباعة، (2) تصفير الـ zoom قبل أي طباعة،
+   (3) قياس الباجينيشن على عرض A4 مش على عرض الشاشة، (4) عرض أعمدة واحد للقياس والطباعة. */
+(function () {
+  var PRINT_W = "186mm"; /* A4 210mm - هامش 12mm × 2 */
+
+  var st = document.createElement("style");
+  st.id = "a4page-fix";
+  st.textContent =
+    /* ---- الطباعة: نفس ورقة الكشف بالحرف ---- */
+    "@media print{" +
+    "#printarea{zoom:1!important}" +
+    "#printarea.rv-pv{position:static!important;overflow:visible!important;padding:0!important;margin:0!important;background:#fff!important;inset:auto!important}" +
+    "#printarea.rv-pv .pg{max-width:none!important;width:auto!important;padding:0!important;margin:0!important;box-shadow:none!important;" +
+    "display:flex!important;flex-direction:column!important;height:267mm!important;background:#fff!important}" +
+    /* الصفحة: box-sizing صح، بدون padding قديم، بدون أي قص */
+    "#printarea .pg{position:static!important;padding-bottom:0!important;box-sizing:border-box!important;" +
+    "height:267mm!important;display:flex!important;flex-direction:column!important;overflow:visible!important}" +
+    /* الفوتر في التدفق العادي ملزوق في آخر الورقة — مستحيل يتقص */
+    "#printarea .pf{position:static!important;left:auto!important;right:auto!important;bottom:auto!important;" +
+    "margin:auto 0 0 0!important;width:100%!important;text-align:center!important}" +
+    "#printarea.rv-pv .pg .pf{margin:auto 0 0 0!important;text-align:center!important}" +
+    "#printarea.rv-pv .sig{margin-top:8mm!important}" +
+    "#rvPvBar{display:none!important}" +
+    "#printarea tr.hr td{white-space:normal!important;overflow-wrap:break-word;line-height:1.15}" +
+    "}" +
+    "#pmeas tr.hr td{white-space:normal!important;overflow-wrap:break-word;line-height:1.15}" +
+    /* ---- حاوية القياس #pmeas: نفس مقاسات ورقة الطباعة بالحرف ---- */
+    "#pmeas{width:" + PRINT_W + "!important;box-sizing:border-box;margin:0;padding:0;background:#fff;color:#000;" +
+    "font-family:'Noto Kufi Arabic','Segoe UI',Arial,sans-serif;font-size:10pt;direction:rtl}" +
+    "#pmeas table{width:100%;border-collapse:collapse;table-layout:fixed}" +
+    "#pmeas td{border:1px solid #444;padding:1px 3px;text-align:right;font-size:8.5pt;line-height:1.2;vertical-align:middle;height:7.6mm}" +
+    "#pmeas tr.hr td{background:#e8e8e8;font-weight:700}" +
+    "#pmeas tr.exh td{background:#f0f0f0;font-weight:700;font-size:9pt}" +
+    "#pmeas .ph{display:flex;align-items:center;gap:3mm;text-align:center;margin:0 0 2mm;border-bottom:1.5pt solid #0f3d5e;padding-bottom:0.5mm}" +
+    "#pmeas .plogo{width:12.5mm;height:12.5mm;border-radius:50%}" +
+    "#pmeas .pht{flex:1}" +
+    "#pmeas .ph1{font-size:11pt;font-weight:700}" +
+    "#pmeas .ph2{font-size:15pt;font-weight:800;margin:2px 0}" +
+    "#pmeas .ph3{font-size:9.5pt;margin-top:1px}" +
+    "#pmeas .pf{margin-top:3mm;font-size:8.5pt;color:#444}" +
+    "#pmeas .sig{margin-top:8mm;display:flex;justify-content:space-between;gap:10mm;font-size:9.5pt}" +
+    /* ---- أعمدة تقرير الموقع: 9 أعمدة على 186mm، واحد في القياس وواحد في الطباعة ---- */
+    /* رأس الجدول: يلف على سطرين وممنوع يتعدى حدود عموده */
+    "#pmeas table.rptp tr.hr td,body #printarea table.rptp tr.hr td{font-size:8pt!important;line-height:1.15;white-space:normal!important;" +
+    "overflow-wrap:anywhere;word-break:break-word;padding:1px 2px;text-align:center;vertical-align:middle}" +
+    "#pmeas table.rptp td:nth-child(1),body #printarea table.rptp td:nth-child(1){width:52px;white-space:nowrap}" +
+    "#pmeas table.rptp td:nth-child(2),body #printarea table.rptp td:nth-child(2){width:22%;white-space:normal;line-height:1.2;overflow-wrap:anywhere}" +
+    "#pmeas table.rptp td:nth-child(3),body #printarea table.rptp td:nth-child(3){width:46px}" +
+    "#pmeas table.rptp td:nth-child(4),body #printarea table.rptp td:nth-child(4){width:56px}" +
+    "#pmeas table.rptp td:nth-child(5),body #printarea table.rptp td:nth-child(5){width:50px}" +
+    "#pmeas table.rptp td:nth-child(6),body #printarea table.rptp td:nth-child(6){width:58px}" +
+    "#pmeas table.rptp td:nth-child(7),body #printarea table.rptp td:nth-child(7){width:auto;font-size:7.8pt;line-height:1.16;overflow-wrap:anywhere}" +
+    "#pmeas table.rptp td:nth-child(8),body #printarea table.rptp td:nth-child(8){width:40px}" +
+    "#pmeas table.rptp td:nth-child(9),body #printarea table.rptp td:nth-child(9){width:42px;font-size:8pt}";
+  (document.head || document.documentElement).appendChild(st);
+
+  /* ---- الخط المضمّن لازم يكون محمّل قبل القياس، وإلا القياس يطلع بخط تاني والصفوف أطول في الطباعة ---- */
+  var warmFonts = function () {
+    try {
+      if (!document.fonts || !document.fonts.load) return Promise.resolve();
+      return Promise.all([
+        document.fonts.load('400 11px "Noto Kufi Arabic"'),
+        document.fonts.load('500 11px "Noto Kufi Arabic"'),
+        document.fonts.load('700 11px "Noto Kufi Arabic"')
+      ]).then(function () { return document.fonts.ready; }).catch(function () {});
+    } catch (e) { return Promise.resolve(); }
+  };
+  warmFonts();
+  try { if (document.fonts && document.fonts.ready) document.fonts.ready.then(warmFonts); } catch (e0) {}
+  var withFonts = function (fn) {
+    if (typeof fn !== "function") return fn;
+    return function () {
+      var args = arguments, self = this;
+      var run = function () { try { return fn.apply(self, args); } catch (e) { } };
+      try {
+        if (document.fonts && document.fonts.ready) {
+          document.fonts.ready.then(function () { setTimeout(run, 0); });
+          return;
+        }
+      } catch (e) { }
+      return run();
+    };
+  };
+
+  /* ---- تصفير تصغير المعاينة قبل الطباعة ---- */
+  var clearZoom = function () {
+    var a = document.getElementById("printarea");
+    if (a) { a.style.zoom = ""; a.style.transform = ""; }
+  };
+  try { window.addEventListener("beforeprint", clearZoom); } catch (e) {}
+  try {
+    var op = window.print;
+    window.print = function () { clearZoom(); return op.apply(window, arguments); };
+  } catch (e2) {}
+
+  /* ---- دوال الطباعة: الخط محمّل الأول ---- */
+  try { window.printSiteReport = withFonts(window.printSiteReport); } catch (e3) {}
+  try { window.printSheet = withFonts(window.printSheet); } catch (e4) {}
+
+  /* ---- الباجينيشن يقيس على عرض A4 ---- */
+  var orig = window.paginate;
+  if (typeof orig === "function") {
+    window.paginate = function (rs, top, head, extra, row, sigHtml, cols) {
+      var blank = "<tr>" + Array(cols).fill("<td></td>").join("") + "</tr>";
+      /* تقرير الموقع بيطبع بجدول class="rptp" — لازم القياس يستخدم نفس الكلاس بالحرف
+         عشان عرض الأعمدة (وبالتالي ارتفاع الصفوف) يبقى هو هو في القياس والطباعة */
+      var tcls = /الحالة/.test(head) ? ' class="rptp"' : "";
+      var m = document.createElement("div");
+      m.id = "pmeas";
+      m.dir = "rtl";
+      m.style.width = PRINT_W;
+      m.style.boxSizing = "border-box";
+      m.innerHTML =
+        top +
+        "<table" + tcls + "><tbody>" + head + rs.map(function (r, k) { return row(r, k + 1); }).join("") + extra.join("") + blank + "</tbody></table>" +
+        sigHtml +
+        '<div class="pf"><span>صفحة 99 من 99</span></div>';
+      document.body.appendChild(m);
+      var pr = document.createElement("div");
+      pr.style.cssText = "position:absolute;visibility:hidden;height:100mm;width:1px";
+      document.body.appendChild(pr);
+      var mm = pr.offsetHeight / 100 || 3.7795;
+      pr.remove();
+      var H = function (el) { return el.getBoundingClientRect().height; };
+      var trs = [].slice.call(m.querySelectorAll("tbody tr"));
+      var headH = H(trs[0]),
+        rowsH = trs.slice(1, 1 + rs.length).map(H),
+        extraH = trs.slice(1 + rs.length, trs.length - 1).reduce(function (a, e) { return a + H(e); }, 0),
+        blankH = H(trs[trs.length - 1]) || 1;
+      var topH = H(m.querySelector(".ph")) + 2 * mm,
+        sigH = H(m.querySelector(".sig")) + 8 * mm + 12 * mm,
+        pfH = H(m.querySelector(".pf")) + 3 * mm;
+      m.remove();
+      var usable = (267 - 21) * mm,
+        base = topH + headH + pfH,
+        pages = [[]];
+      var cur = base;
+      rs.forEach(function (r, i) {
+        var h = rowsH[i], last = i === rs.length - 1, need = h + (last ? extraH + sigH : 0);
+        if (cur + need > usable && pages[pages.length - 1].length) { pages.push([]); cur = base; }
+        pages[pages.length - 1].push(i);
+        cur += h;
+      });
+      var pads = pages.map(function (a, pi) {
+        var lastPage = pi === pages.length - 1;
+        var used = base + a.reduce(function (s, i) { return s + rowsH[i]; }, 0) + (lastPage ? extraH + sigH : 0);
+        return Math.max(0, Math.floor((usable - used - mm) / blankH));
+      });
+      return { pages: pages, pads: pads, blank: blank };
+    };
+  }
+})();
+
+</script>
+<script>
+/* ---- تحسينات الواجهة — طبقة عرض فوق منطق الإنتاج، بدون أي تغيير في الحساب ---- *//* ===== «حصر وتحليل»: ترقيم صفحات + تكرار الهيدر في كل صفحة =====
+   المشكلة: الدالة الداخلية paginatePrint() بتقيس «الصفحة مليانة ولا لأ» بـ scrollHeight/clientHeight،
+   بس على الشاشة قواعد الطباعة (ارتفاع .hsr-page و .hsr-page-b) مش مطبقة، وكارت الطباعة مخفي،
+   فالقياk بيرجع صفر → صفحة واحدة طويلة تنقسم في الطباعة على 19 ورقة من غير «صفحة X من Y»
+   ومن غير تكرار الهيدر.
+   الحل: نقسّم إحنا، بنفس منطق التطبيق، بس بعد ما نطبّق قواعد الطباعة بتاعة الحصر على الشاشة
+   وقت القياس بس (منسوخة من @media print ومقصوصة على .hsr* / #hsr*)، وبعدين نشيل كل حاجة. */
+(function () {
+  var MEAS = "hsr-measuring";
+  var measCss = null;
+
+  function buildMeasureCss() {
+    if (measCss !== null) return measCss;
+    var out = [];
+    try {
+      for (var i = 0; i < document.styleSheets.length; i++) {
+        var ss = document.styleSheets[i], rules = null;
+        try { rules = ss.cssRules; } catch (e) { continue; }
+        if (!rules) continue;
+        for (var j = 0; j < rules.length; j++) {
+          var r = rules[j], cond = "";
+          try { cond = r.conditionText || (r.media && r.media.mediaText) || ""; } catch (e2) { cond = ""; }
+          if (r.type !== 4 || !/print/i.test(cond)) continue;
+          var inner = null;
+          try { inner = r.cssRules; } catch (e3) { inner = null; }
+          if (!inner) continue;
+          for (var k = 0; k < inner.length; k++) {
+            var rr = inner[k], sel = rr.selectorText;
+            if (!sel || !/(^|,)\s*(\.hsr|#hsr)/.test(sel)) continue;
+            out.push(sel.split(",").map(function (s) { return "body." + MEAS + " " + s.trim(); }).join(",") + "{" + rr.style.cssText + "}");
+          }
+        }
+      }
+    } catch (e4) { }
+    out.push("body." + MEAS + " .hsr-print{display:block!important;position:absolute!important;left:-12000px!important;top:0!important;width:281mm!important;visibility:hidden!important}");
+    out.push("body." + MEAS + " .hsr-pages{display:block!important}");
+    out.push("body." + MEAS + " .hsr-page{display:flex!important;flex-direction:column!important;height:180mm!important;overflow:visible!important}");
+    out.push("body." + MEAS + " .hsr-page-b{flex:1 1 0!important;min-height:0!important;overflow:hidden!important}");
+    out.push("body." + MEAS + " .hsr-page-h{flex:0 0 auto!important}");
+    out.push("body." + MEAS + " .hsr-page-f{flex:0 0 auto!important}");
+    measCss = out.join("\n");
+    return measCss;
+  }
+
+  function paginateHasr() {
+    var wrap = document.querySelector(".hsr-print");
+    if (!wrap) return false;
+    /* لو التطبيق قسمها لصفحة واحدة بس (قياسه فشل) — نرجّع الأصل ونقسم من جديد */
+    if (window.__harasPrintSrc) {
+      try {
+        wrap.outerHTML = window.__harasPrintSrc;
+        wrap = document.querySelector(".hsr-print");
+        if (!wrap) return false;
+        wrap.removeAttribute("data-paged");
+      } catch (e) { }
+    }
+    var ph = wrap.querySelector(".hsr-ph"), pf = wrap.querySelector(".hsr-pfoot");
+    var src = Array.prototype.slice.call(wrap.children).filter(function (el) { return el !== ph && el !== pf; });
+    var headHtml = ph ? ph.innerHTML : "", footHtml = pf ? pf.innerHTML : "";
+    var pages = document.createElement("div");
+    pages.className = "hsr-pages";
+    wrap.innerHTML = "";
+    wrap.appendChild(pages);
+    var curBody = null, curPage = null;
+
+    function newPage() {
+      var pg = document.createElement("div"); pg.className = "hsr-page";
+      var h = document.createElement("div"); h.className = "hsr-page-h"; h.innerHTML = headHtml;
+      var b = document.createElement("div"); b.className = "hsr-page-b";
+      var f = document.createElement("div"); f.className = "hsr-page-f"; f.innerHTML = footHtml;
+      var n = document.createElement("span"); n.className = "hsr-page-n";
+      f.appendChild(n);
+      pg.appendChild(h); pg.appendChild(b); pg.appendChild(f);
+      pages.appendChild(pg);
+      curBody = b; curPage = pg;
+      return b;
+    }
+    function over() { return curBody.scrollHeight > curBody.clientHeight + 2; }
+    function mkTable(el) {
+      var t = document.createElement("table");
+      t.className = el.className;
+      if (el.id) t.id = el.id;
+      var cg = el.querySelector("colgroup"); if (cg) t.appendChild(cg.cloneNode(true));
+      var th = el.querySelector("thead"); if (th) t.appendChild(th.cloneNode(true));
+      var tb = document.createElement("tbody"); t.appendChild(tb);
+      curBody.appendChild(t);
+      return { t: t, tb: tb };
+    }
+
+    newPage();
+    for (var si = 0; si < src.length; si++) {
+      var el = src[si];
+      if (el.tagName === "TABLE") {
+        var cur = mkTable(el);
+        var trs = el.querySelectorAll("tbody tr");
+        for (var i = 0; i < trs.length; i++) {
+          cur.tb.appendChild(trs[i].cloneNode(true));
+          if (over()) {
+            cur.tb.removeChild(cur.tb.lastChild);
+            if (!cur.tb.children.length) curBody.removeChild(cur.t);
+            newPage();
+            cur = mkTable(el);
+            cur.tb.appendChild(trs[i].cloneNode(true));
+          }
+        }
+        if (!cur.tb.children.length) { try { curBody.removeChild(cur.t); } catch (e) { } }
+      } else {
+        curBody.appendChild(el.cloneNode(true));
+        if (over() && curBody.children.length > 1) {
+          curBody.removeChild(curBody.lastChild);
+          newPage();
+          curBody.appendChild(el.cloneNode(true));
+        }
+      }
+    }
+    var ns = wrap.querySelectorAll(".hsr-page-n");
+    Array.prototype.forEach.call(ns, function (n, i) { n.textContent = "صفحة " + (i + 1) + " من " + ns.length; });
+    wrap.setAttribute("data-paged", "1");
+    return true;
+  }
+
+  function runMeasured(fn) {
+    var st = document.createElement("style");
+    st.id = "hsr-meas-css";
+    st.textContent = buildMeasureCss();
+    (document.head || document.documentElement).appendChild(st);
+    document.body.classList.add(MEAS);
+    var out;
+    try { out = fn(); } catch (e) { out = false; }
+    try { document.body.classList.remove(MEAS); } catch (e2) { }
+    try { st.remove(); } catch (e3) { }
+    return out;
+  }
+
+  /* قبل أي طباعة: لو دي طباعة «حصر وتحليل» ولسه مش مقسّمة بترقيم — نقسمها إحنا */
+  try {
+    var _print = window.print;
+    window.print = function () {
+      try {
+        /* تقسيم الحصر بقى على paginatePrint الأصلية بعد ضبط ارتفاع .hsr-page للعرضي */
+      } catch (e) { }
+      return _print.apply(window, arguments);
+    };
+  } catch (e) { }
+})();
+
+/* ===== «حصر وتحليل»: A4 عرضي + توزيع أعمدة جدول التفصيل (12 عمود) ===== */
+(function () {
+  var MEAS = "hsr-measuring";
+  var cols = [["1","62px"],["2","62px"],["3","58px"],["4","84px"],["5","54px"],["6","auto"],["7","40px"],["8","44px"],["9","46px"],["10","56px"],["11","110px"],["12","46px"]];
+  var css = cols.map(function (p) {
+    return "body.hsr-printmode #hsr-det-table td:nth-child(" + p[0] + "),body." + MEAS + " #hsr-det-table td:nth-child(" + p[0] + "){" + "width:" + p[1] + "!important}";
+  }).join("\n");
+  css += "\nbody.hsr-printmode #hsr-det-table,body." + MEAS + " #hsr-det-table{table-layout:fixed!important;width:100%!important;min-width:0!important}";
+  css += "\nbody.hsr-printmode #hsr-det-table thead th,body." + MEAS + " #hsr-det-table thead th{white-space:normal!important;overflow-wrap:break-word;font-size:7.4pt!important;line-height:1.15!important;text-align:center!important;padding:1px 2px!important}";
+  css += "\nbody.hsr-printmode #hsr-det-table tbody td,body." + MEAS + " #hsr-det-table tbody td{font-size:7.4pt!important;line-height:1.2!important;padding:1px 2px!important;vertical-align:middle!important;white-space:normal!important}";
+  /* نفس قواعد الطباعة بالحرف على الشاشة كمان — عشان التقسيم يقيس بنفس هندسة الطباعة */
+  css += "\nbody.hsr-printmode .hsr-page{display:flex!important;flex-direction:column!important;height:180mm!important;overflow:hidden!important}body.hsr-printmode .hsr-page-b{overflow:hidden!important;flex:1 1 0!important;min-height:0!important}body.hsr-printmode .hsr-page-h{flex:0 0 auto!important}body.hsr-printmode .hsr-page-f{flex:0 0 auto!important}body.hsr-printmode .hsr-print{width:281mm!important}body.hsr-printmode .hsr-pages{display:block!important}body.hsr-printmode .hsr-print h2{font-size:15px!important;line-height:1.45!important;margin:6px 0 4px!important}body.hsr-printmode .hsr-print h3{font-size:13px!important;line-height:1.45!important;margin:8px 0 4px!important}body.hsr-printmode .hsr-print .hsr-pt th,body.hsr-printmode .hsr-print .hsr-pt td{font-size:12.5px!important;line-height:1.35!important}body.hsr-printmode .hsr-page-h{line-height:1.35!important}body.hsr-printmode .hsr-page-f{line-height:1.35!important;font-size:10.5px!important}body.hsr-printmode .hsr-page-n{line-height:1.35!important;font-size:10.5px!important}"
+       "body.hsr-printmode .dec-pkpi th{white-space:normal!important;overflow-wrap:break-word!important;font-size:8.5pt!important;line-height:1.2!important;padding:2px 3px!important}"
+       ".dec-pkpi th{white-space:normal!important;overflow-wrap:break-word!important}";
+  css += "\n@media print{#hsr-det-note{display:none!important}body.hsr-printmode .hsr-page{display:flex!important;flex-direction:column!important;height:180mm!important;overflow:hidden!important}body.hsr-printmode .hsr-page-b{overflow:hidden!important;flex:1 1 0!important;min-height:0!important}body.hsr-printmode .hsr-page-h{flex:0 0 auto!important}body.hsr-printmode .hsr-page-f{flex:0 0 auto!important}body.hsr-printmode .hsr-print{width:281mm!important}body.hsr-printmode .hsr-pages{display:block!important}body.hsr-printmode .hsr-print h2{font-size:15px!important;line-height:1.45!important;margin:6px 0 4px!important}body.hsr-printmode .hsr-print h3{font-size:13px!important;line-height:1.45!important;margin:8px 0 4px!important}body.hsr-printmode .hsr-print .hsr-pt th,body.hsr-printmode .hsr-print .hsr-pt td{font-size:12.5px!important;line-height:1.35!important}body.hsr-printmode .hsr-page-h{line-height:1.35!important}body.hsr-printmode .hsr-page-f{line-height:1.35!important;font-size:10.5px!important}body.hsr-printmode .hsr-page-n{line-height:1.35!important;font-size:10.5px!important}body.hsr-printmode #hsr-det-note{display:none!important}}";
+  var st = document.createElement("style");
+  st.id = "hsr-land-css";
+  st.textContent = css;
+  (document.head || document.documentElement).appendChild(st);
+
+  var pageSt = null;
+  function addPage() {
+    if (pageSt) return;
+    pageSt = document.createElement("style");
+    pageSt.id = "hsr-page-land";
+    pageSt.textContent = "@page{size:A4 landscape !important;margin:8mm !important}";
+    document.head.appendChild(pageSt);
+  }
+  function delPage() { try { if (pageSt) pageSt.remove(); } catch (e) { } pageSt = null; }
+  try { window.addEventListener("afterprint", delPage); } catch (e) { }
+  try {
+    var p = window.print;
+    window.print = function () {
+      var hasr = document.body.classList.contains("hsr-printmode") && !!document.querySelector(".hsr-print");
+      if (hasr) addPage();
+      var r = p.apply(window, arguments);
+      if (hasr) setTimeout(delPage, 4000);
+      return r;
+    };
+  } catch (e) { }
+})();
+
+</script>
+<script>
+/* ---- تحسينات الواجهة — طبقة عرض فوق منطق الإنتاج، بدون أي تغيير في الحساب ---- *//* ===== حلقة تحقق ذاتية لصفحات الطباعة =====
+   بعد ما الصفحات تتبني، بنقيسها بالظبط زي ما هتتطبع (قواعد @media print مطبّقة على الشاشة في
+   وضع قياس مخفي بعرض 186mm)، ولو أي صفحة عدّت حدّها بننقل آخر صف للصفحة اللي بعدها ونعيد القياس.
+   كده مفيش صف بيطفح فوق هيدر الصفحة اللي بعدها، ومفيش فوتر بيتزحلق. */
+(function () {
+  var CLS = "pgmeasuring";
+  var LIMIT_MM = 267;      /* ارتفاع صندوق الصفحة */
+  var MEAS_W = "186mm";    /* عرض منطقة الطباعة */
+  var cssCache = null;
+
+  function buildCss() {
+    if (cssCache !== null) return cssCache;
+    var out = [];
+    try {
+      for (var i = 0; i < document.styleSheets.length; i++) {
+        var ss = document.styleSheets[i], rules = null;
+        try { rules = ss.cssRules; } catch (e) { continue; }
+        if (!rules) continue;
+        for (var j = 0; j < rules.length; j++) {
+          var r = rules[j], cond = "";
+          try { cond = r.conditionText || (r.media && r.media.mediaText) || ""; } catch (e2) { cond = ""; }
+          if (r.type !== 4 || !/print/i.test(cond)) continue;
+          var inner = null;
+          try { inner = r.cssRules; } catch (e3) { inner = null; }
+          if (!inner) continue;
+          for (var k = 0; k < inner.length; k++) {
+            var rr = inner[k], sel = rr.selectorText;
+            if (!sel) continue;
+            if (!/(#printarea|#pmeas|\.pg\b|\.pf\b|\.ph\b|\.sig\b|rptp)/.test(sel)) continue;
+            out.push(sel.split(",").map(function (s) { return "body." + CLS + " " + s.trim(); }).join(",") + "{" + rr.style.cssText + "}");
+          }
+        }
+      }
+    } catch (e4) { }
+    out.push("body." + CLS + " #printarea{display:block!important;position:absolute!important;left:-12000px!important;top:0!important;" +
+      "width:" + MEAS_W + "!important;margin:0!important;padding:0!important;background:#fff!important}");
+    out.push("body." + CLS + " #printarea .pg{box-sizing:border-box!important;height:" + LIMIT_MM + "mm!important;" +
+      "display:flex!important;flex-direction:column!important;overflow:visible!important;padding:0!important;position:static!important}");
+    out.push("body." + CLS + " #printarea .pf{position:static!important;margin:auto 0 0 0!important}");
+    cssCache = out.join("\n");
+    return cssCache;
+  }
+
+  function mmPx() {
+    var pr = document.createElement("div");
+    pr.style.cssText = "position:absolute;visibility:hidden;height:100mm;width:1px";
+    document.body.appendChild(pr);
+    var v = pr.offsetHeight / 100 || 3.7795;
+    pr.remove();
+    return v;
+  }
+
+  function dataRows(pg) {
+    return Array.prototype.slice.call(pg.querySelectorAll("tbody tr")).filter(function (tr) {
+      return !tr.classList.contains("hr") && !tr.classList.contains("exh") && tr.children.length;
+    });
+  }
+
+  function newPageLike(tpl) {
+    var pg = document.createElement("div");
+    pg.className = "pg";
+    var ph = tpl.querySelector(".ph");
+    if (ph) pg.appendChild(ph.cloneNode(true));
+    var t = document.createElement("table");
+    t.className = "rptp";
+    var tb = document.createElement("tbody");
+    var head = tpl.querySelector("tr.hr");
+    if (head) tb.appendChild(head.cloneNode(true));
+    t.appendChild(tb);
+    pg.appendChild(t);
+    var pf = document.createElement("div");
+    pf.className = "pf";
+    pf.innerHTML = "<span></span>";
+    pg.appendChild(pf);
+    return pg;
+  }
+
+  function renumber(area) {
+    var pages = area.querySelectorAll(".pg");
+    Array.prototype.forEach.call(pages, function (pg, i) {
+      var s = pg.querySelector(".pf span");
+      if (s) s.textContent = "صفحة " + (i + 1) + " من " + pages.length;
+    });
+  }
+
+  function verify() {
+    var area = document.getElementById("printarea");
+    if (!area) return;
+    var st = document.createElement("style");
+    st.id = "pg-meas-css";
+    st.textContent = buildCss();
+    (document.head || document.documentElement).appendChild(st);
+    document.body.classList.add(CLS);
+    try {
+      var LIMIT = LIMIT_MM * mmPx();
+      for (var guard = 0; guard < 400; guard++) {
+        var pages = Array.prototype.slice.call(area.querySelectorAll(".pg"));
+        var moved = false;
+        for (var i = 0; i < pages.length; i++) {
+          var pg = pages[i];
+          if (pg.scrollHeight <= pg.clientHeight + 2) continue;
+          var rows = dataRows(pg);
+          if (rows.length <= 1) continue;
+          var last = rows[rows.length - 1];
+          var next = pages[i + 1];
+          if (!next) {
+            next = newPageLike(pg);
+            pg.parentNode.insertBefore(next, pg.nextSibling);
+          }
+          var ntb = next.querySelector("tbody");
+          if (!ntb) continue;
+          var head = ntb.querySelector("tr.hr");
+          if (head) ntb.insertBefore(last, head.nextSibling);
+          else ntb.insertBefore(last, ntb.firstChild);
+          moved = true;
+        }
+        if (!moved) break;
+      }
+      /* شيل أي صفحة فاضية في الآخر، ورتّب بلوك التوقيع في آخر صفحة */
+      var pgs = Array.prototype.slice.call(area.querySelectorAll(".pg"));
+      for (var k = pgs.length - 1; k > 0; k--) {
+        if (dataRows(pgs[k]).length === 0 && !pgs[k].querySelector(".sig")) {
+          pgs[k].remove();
+        } else break;
+      }
+      pgs = Array.prototype.slice.call(area.querySelectorAll(".pg"));
+      var lastPg = pgs[pgs.length - 1];
+      if (lastPg) {
+        var sigs = area.querySelectorAll(".sig");
+        for (var s2 = 0; s2 < sigs.length; s2++) {
+          if (sigs[s2].parentNode !== lastPg) {
+            var pfEl = lastPg.querySelector(".pf");
+            lastPg.insertBefore(sigs[s2], pfEl);
+          }
+        }
+      }
+      renumber(area);
+    } catch (e5) { }
+    try { document.body.classList.remove(CLS); } catch (e6) { }
+    try { st.remove(); } catch (e7) { }
+  }
+
+  window.__tmVerifyPages = verify;
+})();
+
+/* قبل أي طباعة فيها #printarea: تحقّق من الصفحات وصحّح */
+(function () {
+  try {
+    var p = window.print;
+    window.print = function () {
+      try { if (document.getElementById("printarea")) window.__tmVerifyPages(); } catch (e) { }
+      return p.apply(window, arguments);
+    };
+  } catch (e) { }
+})();
+
+</script>
+<script>
 /* ---- عنوان خانة الكود: نص أقصر يظهر كامل (الخط الكوفي أعرض من غيره) ---- */
 (function(){
   function fix(){var c=document.getElementById("code");
@@ -20406,7 +21346,7 @@ body{background:var(--bg);color:var(--tx);font-size:16px;line-height:1.6;-webkit
 header{background:linear-gradient(135deg,#07182A 0%,#0D2C48 55%,#123A5E 100%);color:#fff;
   padding:15px 16px 14px;border-bottom:3px solid #E0A93B;
   box-shadow:0 10px 24px -16px rgba(7,24,42,.95)}
-header h1{font-family:"Noto Kufi Arabic",sans-serif;font-size:16px;font-weight:800;
+header h1{font-family:"Noto Kufi Arabic",sans-serif;font-size:16px;font-weight:500;
   color:#fff;letter-spacing:0;line-height:1.35}
 header small{color:rgba(255,255,255,.80);font-size:11.5px;opacity:1;margin-top:3px;font-weight:500}
 .hd{gap:12px}
@@ -20626,6 +21566,22 @@ label.b.sec input[type=file]{color:#0B4A5A}
 }
 .tkhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 12px}
 .tkhead h2{margin:0 !important}
+
+/* ---------- وضوح «مجرودك» + كارت اسم العدّاد يفضل ظاهر ---------- */
+.tmq .v{font-size:21px}
+.tmq .who{font-weight:700}
+@media (max-width:520px){.tmq .v{font-size:19px}}
+#cncard2{position:sticky;top:8px;z-index:45;box-shadow:0 8px 20px rgba(8,18,28,.18)}
+
+/* الوضع الغامق: الأحمر أفتح شوية عشان النص الصغير يبقى مقروء (الفاتح زي ما هو) */
+:root[data-theme=dark]{--bad:#F87171}
+:root[data-theme=dark] .tag.t-short,:root[data-theme=dark] .tag.t-bad{color:#fff !important}
+
+/* ---------- فوتر الطباعة «صفحة X من Y» يفضل ظاهر في آخر الورقة ---------- */
+@media print{
+  #printarea .pg{position:relative;padding-bottom:7mm}
+  #printarea .pf{position:absolute;bottom:0;left:0;right:0;margin:0 !important;text-align:center}
+}
 
 }
 
