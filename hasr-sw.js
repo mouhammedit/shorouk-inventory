@@ -1,7 +1,7 @@
 /* hasr-sw.js — service worker لتبويب «حصر وتحليل» فقط
    بيخزّن الصفحة نفسها (وكل اللي بتطلبه من نفس الأصل) عشان التبويب يفتح أوفلاين.
    مستقل تماماً عن أي SW تاني في المشروع. */
-const CACHE = "hasr-prod-v48.14"; /* VERALIGN */
+const CACHE = "hasr-prod-v48.15"; /* VERALIGN */
 const PAGE = "./index.html";
 
 self.addEventListener("install", (e) => {

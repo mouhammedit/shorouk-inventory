@@ -234,7 +234,7 @@ const esc = (s) =>
       ],
   );
 const KEY = "shorouk_inventory_v1";
-const APP_VER = "v48.14-rev-prod";
+const APP_VER = "v48.15-rev-prod";
 const SAFE = /[?&]safe=1/.test(location.search),
   NOSW = SAFE || /[?&]sw=off/.test(location.search);
 let S = {
@@ -8249,7 +8249,7 @@ select.hsr-cmp.on{background:var(--pri);color:#fff}
 "use strict";
 
 var HASR_PROD = true;  /* نسخة الإنتاج: خليها true عشان شريط build والتحذير الأصفر يختفوا */
-var HVER = "v48.14-rev-prod";
+var HVER = "v48.15-rev-prod";
 var DB_NAME = "shorouk_hasr_v1";
 var DB_VER = 1;
 var LS_KEY = "shorouk_hasr_v1_data";
@@ -19907,6 +19907,7 @@ var REV = (function () {
     form.appendChild(body);
     var btn = document.createElement("button");
     btn.className = "b";
+    btn.id = "tnewbtn";
     btn.style.marginTop = "8px";
     btn.textContent = "+ مهمة جديدة";
     btn.onclick = function () {
@@ -19915,8 +19916,14 @@ var REV = (function () {
     };
     h.style.marginBottom = "6px";
     var h2l = list.querySelector("h2");
-    if (h2l) list.insertBefore(btn, h2l.nextSibling);
-    else list.insertBefore(btn, list.firstChild);
+    if (h2l) {
+      var row = document.createElement("div");
+      row.className = "tkhead";
+      h2l.parentNode.insertBefore(row, h2l);
+      row.appendChild(h2l);
+      row.appendChild(btn);
+      btn.style.margin = "0";
+    } else list.insertBefore(btn, list.firstChild);
     form.__tk = 1;
   }
 
@@ -20609,6 +20616,16 @@ label.b.sec input[type=file]{color:#0B4A5A}
 .toast{bottom:calc(92px + env(safe-area-inset-bottom)) !important}
 /* نص الشريط السفلي بيكرر سطر التقدّم اللي فوق — يتشال على الموبايل */
 @media (max-width:520px){.tmbar .t{display:none}}
+
+/* ---------- تصغير بسيط لصفوف الشرائح وزرار «+ مهمة جديدة» ---------- */
+@media screen {
+  .pill{gap:6px}
+  .pill button.b.sm{min-height:40px;padding:6px 12px;font-size:12.5px;border-radius:9px;line-height:1.35}
+  #tnewbtn{min-height:40px;height:40px;padding:0 14px;font-size:13px;width:auto;display:inline-flex;
+    align-items:center;justify-content:center;border-radius:10px;margin:2px 0 8px}
+}
+.tkhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 12px}
+.tkhead h2{margin:0 !important}
 
 }
 
