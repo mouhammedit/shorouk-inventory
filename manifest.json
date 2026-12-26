@@ -4,7 +4,7 @@
  "lang": "ar",
  "dir": "rtl",
  "display": "standalone",
- "theme_color": "#0f3d5e",
+ "theme_color": "#0B2239",
  "background_color": "#ffffff",
  "start_url": "./index.html",
  "scope": "./",
