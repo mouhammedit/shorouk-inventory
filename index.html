@@ -508,7 +508,7 @@ const esc = (s) =>
       ],
   );
 const KEY = "shorouk_inventory_v1";
-const APP_VER = "v48.74-rev-prod";
+const APP_VER = "v48.76-rev-prod";
 const SAFE = /[?&]safe=1/.test(location.search),
   NOSW = SAFE || /[?&]sw=off/.test(location.search);
 let S = {
@@ -2908,7 +2908,7 @@ function __vReports0() {
    <div class="stat"><b>${sm.none}</b><span>لم يُجرد</span></div><div class="stat"><b>${sm.unk}</b><span>غير مسجل بالدفتر</span></div></div>
    ${rcLeft > 0 ? `<div class="res" style="border-color:var(--warn);background:var(--warnbg);margin-top:10px"><b>⚠ لسه ${fmt(rcLeft)} بند في الجرد التاني ما اتجردوش.</b><div class="mut" style="margin-top:4px">الأرقام اللي فوق بتاعت الجرد التاني بس، والبنود دي لسه ما اتشافتش. متعتمدش التقرير ده على إنه خلص.</div></div>` : ""}</div>
   ${"" /* كارت القيمة اتشال بطلب محمد 15/12 */}
-  ${cats.length ? `<div class="card"><h2>حسب التصنيف</h2><div class="scroll"><table><tr><th>التصنيف</th><th>البنود</th><th>مطابق</th><th>عجز</th><th>زيادة</th><th>لم يُجرد</th></tr>${gs.map((g) => `<tr><td>${esc(g.c)}</td><td>${g.s.items}</td><td>${g.s.ok}</td><td>${g.s.short}</td><td>${g.s.over}</td><td>${g.s.none}</td></tr>`).join("")}</table></div></div>` : ""}
+  ${cats.length ? window.__CLSCARD(all) : ""}
   ${byKeys.length ? `<div class="card"><h2>العدّادون (${byKeys.length})</h2><div class="scroll"><table><tr><th>العدّاد</th><th>بنود جرّدها</th><th>إجمالي الكمية</th></tr>${byKeys.map((k) => `<tr><td>${esc(k)}${k === me() ? " (أنت)" : ""}</td><td>${byName[k].n}</td><td dir="ltr">${fmt(byName[k].q)}</td></tr>`).join("")}</table></div><p class="mut">العمود ده بيجمع مسح كل التليفونات المتزامنة.</p></div>` : ""}
   <div class="card"><label>بحث في البنود</label><input id="rq" type="search" autocomplete="off" placeholder="اكتب كود البند أو اسمه أو التصنيف" value="${esc(rQ)}">
    <div class="mut" style="margin-top:6px">${rQ ? `النتايج: ${rs.length} من ${all.length} بند — الإجماليات فوق لسه على كل بنود الموقع.` : `اكتب في الخانة دي عشان توصل لبند بسرعة، وبعدها اكتب المجرود على طول.`}</div>
@@ -3464,6 +3464,8 @@ function printMinutes() {
   counts.forEach((c) => { const t = +c.ts || 0; if (!t) return; if (!t0 || t < t0) t0 = t; if (t > t1) t1 = t; });
   const bookN = rs.filter((r) => r.hasBook).length;
   const cntN = rs.filter((r) => r.hasCount).length;
+  /* v48.76: البسط في نسبة الإنجاز = بنود الدفتر اللي اتجرَدت بس (زي الباقة والخطاب) */
+  const cntBookN = rs.filter((r) => r.hasCount && r.hasBook).length;
   const notN = rs.filter((r) => r.hasBook && !r.hasCount).length;
   const okN = rs.filter((r) => r.hasCount && r.hasBook && r.status === "ok").length;
   const shortN = rs.filter((r) => r.status === "short").length;
@@ -3542,13 +3544,14 @@ function printMinutes() {
     '<div class="fld"><span>العدّادون</span><b>' + (names.length ? esc(names.join(" · ")) : mnDot()) + '</b></div></div></div>' +
     '<div class="sec">ملخص العدّ</div>' +
     '<div class="kpi">' +
-    '<div class="k"><b>' + V(cntN) + '</b><span>بنود اتجرَدت</span></div>' +
+    '<div class="k"><b>' + V(cntBookN) + '</b><span>بنود اتجرَدت من الدفتري</span></div>' +
     '<div class="k"><b>' + V(notN) + '</b><span>بنود لم تُجرَد</span></div>' +
     '<div class="k"><b>' + V(okN) + '</b><span>بنود مطابقة</span></div>' +
     '<div class="k"><b>' + V(diffN) + '</b><span>بنود فيها فروق</span></div></div>' +
     '<div class="sec">نتيجة الجرد</div>' +
     '<div class="two"><div class="blk">' +
-    '<div class="fld"><span>بنود اتجرَدت من إجمالي</span><b>' + (any ? mnNum(cntN) + ' من ' + mnNum(bookN) : mnDot()) + '</b></div>' +
+    '<div class="fld"><span>بنود اتجرَدت من الدفتري</span><b>' + (any ? mnNum(cntBookN) + ' من ' + mnNum(bookN) + ' (' + (bookN ? Math.round(cntBookN * 1000 / bookN) / 10 : 0) + '%)' : mnDot()) + '</b></div>' +
+    (any && (cntN - cntBookN) > 0 ? '<div class="fld"><span>بنود مش في الدفتر اتجرَدت</span><b>' + mnNum(cntN - cntBookN) + ' (برّه النسبة)</b></div>' : '') +
     '<div class="fld"><span>بنود فيها عجز</span><b>' + V(shortN) + '</b></div>' +
     '<div class="fld"><span>بنود فيها زيادة</span><b>' + V(overN) + '</b></div>' +
     '<div class="fld"><span>صافي فروق الكميات</span><b>' + (any ? mnNum(net, 2) : mnDot()) + '</b></div>' +
@@ -8613,7 +8616,7 @@ select.hsr-cmp.on{background:var(--pri);color:#fff}
 "use strict";
 
 var HASR_PROD = true;  /* نسخة الإنتاج: خليها true عشان شريط build والتحذير الأصفر يختفوا */
-var HVER = "v48.74-rev-prod";
+var HVER = "v48.76-rev-prod";
 var DB_NAME = "shorouk_hasr_v1";
 var DB_VER = 1;
 var LS_KEY = "shorouk_hasr_v1_data";
@@ -9447,6 +9450,9 @@ var IFIELDS = [
 function typeFromText(s) {
   var t = hnorm(s);
   if (!t) return "";
+  /* v48.75: الأخص الأول — «صرف خارجي» و«إضافة محولة» قبل «صرف» و«إضافة» و«تحويل» */
+  if (/صرف\s*خارجي|منصرف\s*خارجي/.test(t)) return "issue";
+  if (/اضافه\s*محول|اضافه\s*محوله|وارد\s*من\s*مشروع/.test(t)) return "purchase";
   if (/تحويل|نقل|ترحيل/.test(t)) return "transfer";
   if (/مرتجع|ارتجاع|راجع|مرتده/.test(t)) return /مورد/.test(t) ? "retVendor" : (H.meta.returnMode === "vendor" ? "retVendor" : "retSite");
   if (/هالك|تالف|تسويه|عجز|تلف|فرق/.test(t)) return "adjust";
@@ -9676,6 +9682,11 @@ function stepParse() {
     /* الملاحظتين بتتخزن كل واحدة في حقلها — مفيش دمج (قرار محمد ١٥/١٢) */
     var supTag = /تعديل/.test(hnorm(sup)) ? "تعديل أكواد" : "";
     if (ty === "retSite" && /تمشيط/.test(hnorm(n1 + " " + n2))) ty = "retSweep";
+    /* v48.75: النوع الفرعي من نص الصف نفسه (مستند + نوع + ملاحظات) */
+    var _tyTxt = hnorm(nz(g(row, "docType")) + " " + nz(g(row, "type")) + " " + n1 + " " + n2);
+    var _sub = "";
+    if (ty === "issue" && /صرف\s*خارجي|منصرف\s*خارجي|خارجي/.test(_tyTxt)) _sub = "issueOut";
+    else if (ty === "purchase" && /اضافه\s*محول|اضافه\s*محوله|محول|وارد\s*من\s*مشروع/.test(_tyTxt)) _sub = "purchaseMoved";
     var reasons = [];
     if (!ty) {
       if (fromLoc && toLoc && fromLoc !== toLoc) ty = "transfer";
@@ -9711,7 +9722,7 @@ function stepParse() {
     if (P.seenFp[fp]) { P.dupRow++; continue; }
     P.seenFp[fp] = 1;
     P.parsed.push({
-      type: _ty, date: date, loc: loc, fromLoc: fromLoc, toLoc: toLoc,
+      type: _ty, subType: _sub, date: date, loc: loc, fromLoc: fromLoc, toLoc: toLoc,
       code: code, name: name, qty: _q, qty1: _pt.sgn > 0 ? _q : 0, qty2: _pt.sgn < 0 ? _q : 0,
       unit: unit, unitBase: ub, docRef: nz(g(row, "docRef")), docType: nz(g(row, "docType")),
       note: n1, note2: n2, store: nz(g(row, "store")), supplier: sup, supTag: supTag, price: qnum(g(row, "price")), raw: raw, fp: fp, rowNo: i + 1,
@@ -10186,8 +10197,11 @@ var PSEUDO_TYPES = [
   { k: "retVendor", ar: "مرتجع لمورد" },
   { k: "adjust", ar: "تسوية / هالك" }
 ];
-function isMovedIn(m) { return m.type === "purchase" && /محول/.test(hnorm(m.docType || "")); }
-function isIssueOut(m) { return m.type === "issue" && /خارج/.test(hnorm(m.docType || "")); }
+/* v48.75: النوع الفرعي بيتحفظ وقت الاستيراد، فالتزاوج بيلاقي «صرف خارجي» و«إضافة محولة»
+   حتى لو عمود المستند مكتوب فيه حاجة تانية. */
+function rawTxt(m) { if (!m || !m.raw) return ""; var s = "", o = m.raw; for (var k in o) { if (o[k] != null && o[k] !== "") s += " " + o[k]; } return hnorm(s); }
+function isMovedIn(m) { return !!m && (m.subType === "purchaseMoved" || (m.type === "purchase" && (/محول/.test(hnorm(m.docType || "")) || /اضافه\s*محول|اضافه\s*محوله|وارد\s*من\s*مشروع/.test(rawTxt(m))))); }
+function isIssueOut(m) { return !!m && (m.subType === "issueOut" || (m.type === "issue" && (/خارج/.test(hnorm(m.docType || "")) || /صرف\s*خارجي|منصرف\s*خارجي/.test(rawTxt(m))))); }
 /* فلتر النوع بيعرض نفس تقسيم كارت الملخص بالظبط */
 function typeBuckets(loc) {
   var out = PSEUDO_TYPES.slice();
@@ -12059,7 +12073,7 @@ function viewPivot() {
 var ARN = {
   move:  ["حركة واحدة", "حركتان", "حركات", "حركة"],
   doc:   ["إذن واحد", "إذنان", "أذون", "إذن"],
-  loc:   ["موقع واحد", "موقعان", "مواقع", "موقع"],
+  loc:   ["موقع واحد", "موقعين", "مواقع", "موقع"],
   item:  ["بند واحد", "بندان", "بنود", "بند"],
   code:  ["صنف واحد", "صنفان", "أصناف", "صنف"],
   row:   ["صف واحد", "صفان", "صفوف", "صف"],
@@ -16532,7 +16546,13 @@ var REV = (function () {
   /* ---------- عرض الشاشة ---------- */
   function packView() {
     var lk = L();
-    if (!lk) return '<div class="card">مفيش فترة مختارة. <button class="b sm" id="rvback">رجوع</button></div>';
+    if (!lk || !lk.snap || !lk.snap.totals) {
+      /* v48.75: رسالة واضحة بدل شاشة فاضية */
+      return '<div class="card"><div class="hrow"><h2>الحزمة الشهرية</h2><button class="b sm sec" id="rvback">رجوع</button></div>' +
+        '<div class="rv-warn" style="margin-top:8px;font-weight:700">مفيش فترة مقفولة لسه.</div>' +
+        '<div class="rv-sub" style="margin-top:6px">الحزمة بتتبني من أرقام فترة معتمدة. اقفل الفترة الأول من «قفل فترة واعتماد» — بعدها الحزمة (محضر + تقرير فروق + ملخص إدارة) تطلع بالأرقام المقفولة.</div>' +
+        '<div class="row" style="margin-top:10px"><button class="b" id="pkGoLock">افتح «قفل فترة واعتماد»</button></div></div>';
+    }
     var sn = lk.snap, T = sn.totals, ig = integrity(lk);
     var h = '<div class="card"><div class="hrow"><h2>الحزمة الشهرية</h2><button class="b sm sec" id="rvback">رجوع</button></div>' +
       '<div class="rv-box"><b>' + esc2(lk.loc || "كل المواقع") + ' — ' + esc2(REV.monAr(lk.period)) + '</b>' +
@@ -16566,7 +16586,8 @@ var REV = (function () {
     return h;
   }
   function wirePack() {
-    el("rvback").onclick = function () { window.__RVGO("hub"); };
+    var _bk2 = el("rvback"); if (_bk2) _bk2.onclick = function () { window.__RVGO("hub"); };
+    var _gl = el("pkGoLock"); if (_gl) _gl.onclick = function () { window.__RVGO("lock"); };
     var lk = L(); if (!lk) return;
     el("pkPrint").onclick = function () { printPack(lk, [1, 2, 3]); };
     el("pkP1").onclick = function () { printPack(lk, [1]); };
@@ -16596,7 +16617,7 @@ var REV = (function () {
       '#printarea .mnp .sig4{display:grid;grid-template-columns:repeat(4,1fr);gap:2.5mm;margin-top:1.6mm}' +
       '#printarea .mnp .sig4 div{border:1px solid #d5dde5;border-radius:2mm;padding:1.6mm;text-align:center;font-size:8.6pt;color:#5b6b7c;min-height:15mm}' +
       '#printarea .mnp .sig4 b{display:block;font-size:9pt;color:#16232f;margin-bottom:.8mm}' +
-      '#printarea .mnp .sig4 .nm{font-size:9pt;color:#16232f;font-weight:700}' +
+      '#printarea .mnp .sig4 .nm{display:block;font-size:9pt;color:#16232f;font-weight:700;margin-bottom:.6mm}' +
       '#printarea .mnp .stampbox{border:1.4pt dashed #8d9bab;border-radius:2mm;width:34mm;height:22mm;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.4mm;text-align:center;margin-right:auto}' +
       '#printarea .mnp .stampbox img{max-width:30mm;max-height:18mm}' +
       '#printarea .mnp .stampbox b{font-size:8.4pt;color:#0f3d5e}' +
@@ -16632,7 +16653,7 @@ var REV = (function () {
     return '<div class="sig4">' +
       '<div><b>رئيس اللجنة</b>الاسم: ................<br>التوقيع: ................</div>' +
       '<div><b>أمين المخزن</b>الاسم: ................<br>التوقيع: ................</div>' +
-      '<div><b>المراجع</b><span class="nm">' + esc2(lk.by || "—") + '</span><br>التوقيع: ................</div>' +
+      '<div><b>المراجع</b><span class="nm">الاسم: ' + esc2(lk.by || "—") + '</span><span>التوقيع: ................</span></div>' +
       '<div><b>عضو اللجنة</b>الاسم: ................<br>التوقيع: ................</div></div>' +
       '<div style="display:flex;gap:3mm;align-items:flex-end;margin-top:1.6mm">' +
       '<div class="pk-qr">' + qrSvg(qrPayload(lk), 88) + '<div class="t"><b>بصمة الفترة</b><br><span dir="ltr">' + esc2(lk.fp) + '</span><br>' +
@@ -16651,7 +16672,9 @@ var REV = (function () {
     cs.forEach(function (c) { var n = String(c.by || "").trim(); if (n && n !== "-" && names.indexOf(n) < 0) names.push(n); });
     var t0 = 0, t1 = 0;
     cs.forEach(function (c) { var t = +c.ts || 0; if (!t) return; if (!t0 || t < t0) t0 = t; if (t > t1) t1 = t; });
-    var acc = T.counted ? Math.round(T.counted * 1000 / (T.items || 1)) / 10 : 0;
+    /* v48.75: البسط والمقام من بنود الدفتر بس. البند غير المسجل في الدفتر بيتعرض لوحده ومش داخل في النسبة. */
+    var bkCounted = (T.ok || 0) + (T.short || 0) + (T.over || 0);
+    var acc = T.book ? Math.round(bkCounted * 1000 / T.book) / 10 : 0;
     var unitMap = {};
     (sn.rows || []).forEach(function (r) {
       var u = String(r.unit || "").trim() || "غير محددة";
@@ -16668,8 +16691,9 @@ var REV = (function () {
       '<div class="fld"><span>فترة الجرد</span><b>' + esc2(REV.monAr(lk.period)) + '</b></div>' +
       '<div class="fld"><span>مدة العدّ</span><b>' + (t0 ? REV.dt(t0) + " — " + REV.dt(t1) : "—") + '</b></div>' +
       '<div class="fld"><span>العدّادون</span><b>' + (names.length ? esc2(names.join(" · ")) : "—") + '</b></div></div>' +
-      '<div class="blk"><div class="fld"><span>بنود الموقع في الرصيد الدفتري</span><b>' + q(T.items) + '</b></div>' +
-      '<div class="fld"><span>بنود اتجرَدت</span><b>' + q(T.counted) + ' (' + acc + '%)</b></div>' +
+      '<div class="blk"><div class="fld"><span>بنود الموقع في الرصيد الدفتري</span><b>' + q(T.book) + '</b></div>' +
+      '<div class="fld"><span>بنود اتجرَدت من الدفتري</span><b>' + q(bkCounted) + ' من ' + q(T.book) + ' (' + acc + '%)</b></div>' +
+      ((T.counted - bkCounted) > 0 ? '<div class="fld"><span>بنود مش في الدفتر اتجرَدت</span><b>' + q(T.counted - bkCounted) + ' (برّه النسبة)</b></div>' : '') +
       '<div class="fld"><span>تاريخ القفل والاعتماد</span><b>' + REV.dtm(lk.at) + '</b></div>' +
       '<div class="fld"><span>المراجع</span><b>' + esc2(lk.by) + '</b></div></div></div>' +
       '<div class="kpi"><div class="k"><b>' + q(T.ok) + '</b><span>بنود مطابقة</span></div>' +
@@ -16722,28 +16746,33 @@ var REV = (function () {
   function pageMgmt(lk) {
     var T = lk.snap.totals, sites = lk.snap.sites || [];
     var rows = sites.map(function (s) {
-      var acc = s.items ? Math.round(s.counted * 1000 / s.items) / 10 : 0;
-      return '<tr><td>' + esc2(s.loc) + '</td><td class="num">' + q(s.items) + '</td><td class="num">' + q(s.counted) + '</td>' +
+      var _bc = (s.ok || 0) + (s.short || 0) + (s.over || 0);
+      var acc = s.book ? Math.round(_bc * 1000 / s.book) / 10 : 0;
+      return '<tr><td>' + esc2(s.loc) + '</td><td class="num">' + q(s.book) + '</td><td class="num">' + q(_bc) + '</td>' +
         '<td class="num">' + acc + '%</td><td class="num">' + q(s.ok) + '</td><td class="num neg">' + q(s.short) + '</td><td class="num pos">' + q(s.over) + '</td>' +
         '<td class="num">' + q(s.net) + '</td><td class="num">' + money(s.valShort) + '</td><td class="num">' + money(s.valOver) + '</td><td class="num"><b>' + money(s.valNet) + '</b></td></tr>';
     }).join("");
     var worst = sites.slice().sort(function (a, b) { return Math.abs(b.valNet) - Math.abs(a.valNet); })[0];
-    var accT = T.items ? Math.round(T.counted * 1000 / T.items) / 10 : 0;
-    var txt = "إجمالي البنود في النطاق " + q(T.items) + " بند، اتجرَد منها " + q(T.counted) + " بند (" + accT + "%)، وظهرت فروق في " + q(T.short + T.over) + " بند. " +
+    /* v48.75: لو كل الفروق بدون سعر، مفيش «أكبر أثر مالي» — بنقول الحقيقة بدل ما نسمّي موقع بقيمة 0.00 */
+    if (worst && !(Math.abs(worst.valNet) > 0)) worst = null;
+    var bcT = (T.ok || 0) + (T.short || 0) + (T.over || 0);
+    var accT = T.book ? Math.round(bcT * 1000 / T.book) / 10 : 0;
+    var txt = "بنود الرصيد الدفتري في النطاق " + q(T.book) + " بند، اتجرَد منها " + q(bcT) + " بند (" + accT + "%)، وظهرت فروق في " + q(T.short + T.over) + " بند. " +
+      ((T.counted - bcT) > 0 ? "وفيه " + q(T.counted - bcT) + " بند مش مسجّل في الدفتر اتجرَد، ومعروض لوحده وبرّه النسبة. " : "") +
       "صافي قيمة الفروق " + money(T.valNet) + " ج.م (عجز " + money(T.valShort) + " — زيادة " + money(T.valOver) + "). " +
-      (worst ? "أكبر أثر مالي في موقع «" + worst.loc + "» بقيمة " + money(worst.valNet) + " ج.م. " : "") +
+      (worst ? "أكبر أثر مالي في موقع «" + worst.loc + "» بقيمة " + money(worst.valNet) + " ج.م. " : "كل الفروق في النطاق ده من غير سعر مسجّل، فمفيش أثر مالي محسوب. ") +
       (T.unpriced ? "فيه " + q(T.unpriced) + " بند من غير سعر مسجّل، فقيمته مش محسوبة في الإجمالي. " : "") +
       "الأرقام دي هي الأرقام المعتمدة وقت القفل، ومطابقة لما في المحضر وتقرير الفروق.";
     return '<div class="mnp pk tight">' + pageHead(lk, "ملخص الجرد للإدارة — " + (lk.loc || "كل المواقع"), "ملخص الجرد للإدارة") + lockLine(lk) +
-      '<div class="kpi"><div class="k"><b>' + q(T.items) + '</b><span>بنود في النطاق</span></div>' +
-      '<div class="k"><b>' + accT + '%</b><span>نسبة الإنجاز</span></div>' +
+      '<div class="kpi"><div class="k"><b>' + q(T.book) + '</b><span>بنود في الدفتري</span></div>' +
+      '<div class="k"><b>' + accT + '%</b><span>نسبة الإنجاز (من الدفتري)</span></div>' +
       '<div class="k"><b>' + q(T.short + T.over) + '</b><span>فروق قائمة</span></div>' +
       '<div class="k"><b>' + money(T.valNet) + '</b><span>صافي قيمة الفروق (ج.م)</span></div></div>' +
-      '<table class="mn-d" style="margin-top:2mm"><thead><tr><th>الموقع</th><th>بنود</th><th>اتجرَدت</th><th>إنجاز</th><th>مطابق</th><th>عجز</th><th>زيادة</th><th>صافي كمية</th><th>قيمة العجز</th><th>قيمة الزيادة</th><th>صافي القيمة</th></tr></thead><tbody>' +
+      '<table class="mn-d" style="margin-top:2mm"><thead><tr><th>الموقع</th><th>بنود الدفتري</th><th>اتجرَدت</th><th>إنجاز</th><th>مطابق</th><th>عجز</th><th>زيادة</th><th>صافي كمية</th><th>قيمة العجز</th><th>قيمة الزيادة</th><th>صافي القيمة</th></tr></thead><tbody>' +
       (rows || '<tr><td colspan="11">—</td></tr>') + '</tbody></table>' +
       '<div class="sec">الخلاصة</div><div style="font-size:9pt;line-height:1.55">' + esc2(txt) + '</div>' +
       '<div class="sec">التوقيع</div>' +
-      '<div class="sig4"><div><b>المراجع</b><span class="nm">' + esc2(lk.by) + '</span>التوقيع: ................</div>' +
+      '<div class="sig4"><div><b>المراجع</b><span class="nm">الاسم: ' + esc2(lk.by) + '</span><span>التوقيع: ................</span></div>' +
       '<div><b>مدير المخازن</b>الاسم: ................<br>التوقيع: ................</div>' +
       '<div><b>الإدارة المالية</b>الاسم: ................<br>التوقيع: ................</div>' +
       '<div><b>الإدارة العليا</b>الاسم: ................<br>التوقيع: ................</div></div>' +
@@ -17166,12 +17195,12 @@ var REV = (function () {
       '<div class="fld"><span>المراجع</span><b>' + esc2(s.by || "—") + '</b></div>' +
       '<table class="mn-d mn-s"><thead><tr><th>#</th><th>الكود</th><th>الصنف</th><th>الوحدة</th><th>الكمية الفعلية</th><th>ملاحظة</th></tr></thead><tbody>' + rows + '</tbody></table>' +
       '<div class="note2">الكشف ده بيتكتب بالإيد في الموقع. الرصيد الدفتري مقصود مش مطبوع — العدّ أعمى.</div>' +
-      '<div class="sig4"><div><b>المراجع</b><span class="nm">' + esc2(s.by || "—") + '</span><br>التوقيع: ........</div><div><b>أمين المخزن</b>الاسم: ........<br>التوقيع: ........</div></div>' +
+      '<div class="sig4"><div><b>المراجع</b><span class="nm">الاسم: ' + esc2(s.by || "—") + '</span><span>التوقيع: ........</span></div><div><b>أمين المخزن</b><span class="nm">الاسم: ........</span><span>التوقيع: ........</span></div></div>' +
       '<div class="ft"><span>كشف مراجعة ميدانية — التطبيق</span><span class="pgn">صفحة {{PG}} من {{TOT}}</span></div></div>';
     var old = document.getElementById("printarea"); if (old) old.remove();
     var e2 = document.createElement("div"); e2.id = "printarea";
     e2.innerHTML = (typeof mnCSS === "function" ? mnCSS() : "") + window.__RVQRSVG ? "" : "";
-    e2.innerHTML = (typeof mnCSS === "function" ? mnCSS() : "") + '<style>#printarea .mnp.mn-s-page{height:auto!important;min-height:275mm!important;max-height:none!important;break-after:avoid;page-break-after:avoid}#printarea .mnp.mn-s-page table.mn-s{break-inside:avoid;page-break-inside:avoid}#printarea .mnp .sig4{display:grid;grid-template-columns:repeat(4,1fr);gap:2.5mm;margin-top:2mm}#printarea .mnp .sig4 div{border:1px solid #d5dde5;border-radius:2mm;padding:1.6mm;text-align:center;font-size:8.6pt;color:#5b6b7c;min-height:15mm}#printarea .mnp .sig4 b{display:block;font-size:9pt;color:#16232f}</style>' + html.replace(/\{\{PG\}\}/g, "1").replace(/\{\{TOT\}\}/g, "1");
+    e2.innerHTML = (typeof mnCSS === "function" ? mnCSS() : "") + '<style>#printarea .mnp.mn-s-page{height:auto!important;min-height:275mm!important;max-height:none!important;break-after:avoid;page-break-after:avoid}#printarea .mnp.mn-s-page table.mn-s{break-inside:avoid;page-break-inside:avoid}#printarea .mnp .sig4{display:grid;grid-template-columns:repeat(4,1fr);gap:2.5mm;margin-top:2mm}#printarea .mnp .sig4 div{border:1px solid #d5dde5;border-radius:2mm;padding:1.6mm;text-align:center;font-size:8.6pt;color:#5b6b7c;min-height:15mm}#printarea .mnp .sig4 b{display:block;font-size:9pt;color:#16232f}#printarea .mnp .sig4 .nm{display:block;font-size:9pt;color:#16232f;font-weight:700;margin-bottom:.6mm}#printarea .mnp .sig4 span{display:block}#printarea .mnp.mn-s-page .note2{margin-top:5mm;padding-top:2mm;border-top:1px solid #dde4ec}</style>' + html.replace(/\{\{PG\}\}/g, "1").replace(/\{\{TOT\}\}/g, "1");
     document.body.appendChild(e2);
     var rm = function () { var x = document.getElementById("printarea"); if (x) x.remove(); };
     window.addEventListener("afterprint", rm, { once: true });
@@ -17221,15 +17250,19 @@ var REV = (function () {
       .map(function (s, i) { return { loc: s.loc, pct: ratios[arr.indexOf(s)] * 100, shortVal: s.shortVal, bookVal: s.bookVal }; });
     var moves = { total: 0, need: 0, ok: false, sample: [] };
     try {
-      var raw = localStorage.getItem("shorouk_hasr_v1_data");
-      if (raw) {
-        var j = JSON.parse(raw) || {};
-        var ms = (j.moves || []).filter(function (m) { return m && m.status !== "void" && m.status !== "excluded"; });
-        moves.total = ms.length;
-        moves.sample = ms.filter(function (m) { return m.status === "review" || (m.reasons || []).length; });
-        moves.need = moves.sample.length;
-        moves.ok = true;
+      /* v48.75: نفس مصدر حركات الحصر اللي شاشة الاستعلام بتقرا منه (المخزن في الذاكرة).
+         localStorage بقى احتياطي بس — كان بيخلي القسم ٤ يقول «مفيش حركات» بعد التحميل. */
+      var ms = [];
+      try { if (window.__HASR_STATE) ms = (window.__HASR_STATE().moves || []).slice(); } catch (e0) { ms = []; }
+      if (!ms.length) {
+        var raw = localStorage.getItem("shorouk_hasr_v1_data");
+        if (raw) { var j = JSON.parse(raw) || {}; ms = (j.moves || []).slice(); }
       }
+      ms = ms.filter(function (m) { return m && m.status !== "void" && m.status !== "excluded"; });
+      moves.total = ms.length;
+      moves.sample = ms.filter(function (m) { return m.status === "review" || (m.reasons || []).length; });
+      moves.need = moves.sample.length;
+      moves.ok = !!ms.length;
     } catch (e) {}
     var per = REV.mon(Date.now());
     var fast = REV.fastCounts(loc, per);
@@ -17237,7 +17270,9 @@ var REV = (function () {
     return { loc: loc, money: money.slice(0, 10), moneyAll: money.length, reps: reps, scrap: scrap, mean: mean, moves: moves, fast: fast, unnamed: un, sites: arr };
   }
   function opnView() {
-    var d = OPN.data || (OPN.data = opinionData(OPN.loc));
+    /* v48.75: لو الحصر لسه ما كانش متحمّل وقت أول رسم، نعيد الحساب بدل ما نعرض «مفيش حركات» */
+    if (!OPN.data || !OPN.data.moves || !OPN.data.moves.ok) OPN.data = opinionData(OPN.loc);
+    var d = OPN.data;
     var h = '<div class="card"><div class="hrow"><h2>رأي المراجع</h2><button class="b sm sec" id="rvback">رجوع</button></div>' +
       '<div class="mut" style="margin-top:6px">بعد العدّ، الشاشة دي بتقولك تبدأ بإيه: أعلى الفروق بالفلوس، الفروق المتكررة، المواقع اللي نسبة العجز فيها غريبة، الحركات المعلّقة، والعدّ السريع أو من غير اسم عدّاد.</div>' +
       '<label>النطاق</label><select id="opLoc"><option value="">كل المواقع</option>' +
@@ -17327,7 +17362,23 @@ var REV = (function () {
       (d.fast.length ? 'فيه عدّ سريع يستحق النظر (' + d.fast.map(function (f) { return f.by + ': ' + f.n + ' بند في ٥ دقايق'; }).join(' · ') + '). ' : '') +
       (d.unnamed.n ? 'فيه ' + d.unnamed.n + ' عملية عدّ من غير اسم عدّاد. ' : '') +
       '</div>' +
-      '<div class="sig4"><div><b>المراجع</b><span class="nm">' + esc2(REV.reviewer() || "—") + '</span>التوقيع: ........</div></div>' +
+      '<div class="sec">٤) حركات محتاجة مراجعة</div>' +
+      (d.moves.ok
+        ? (d.moves.need
+          ? '<div style="font-size:8.8pt;line-height:1.55;margin-bottom:1.4mm">' + REV.nf(d.moves.need) + ' حركة محتاجة مراجعة من ' + REV.nf(d.moves.total) + ' حركة في «حصر وتحليل».</div>' +
+            '<table class="mn-d"><thead><tr><th>المرجع</th><th>التاريخ</th><th>الكود</th><th>الموقع</th><th>السبب</th></tr></thead><tbody>' +
+            d.moves.sample.slice(0, 5).map(function (m) {
+              return '<tr><td>' + esc2(m.ref || "—") + '</td><td class="num">' + esc2(m.date || "—") + '</td><td>' + esc2(m.code || "—") + '</td><td>' + esc2(m.loc || "—") + '</td><td>' + esc2((m.reasons || []).join(" · ") || "محتاج مراجعة") + '</td></tr>';
+            }).join("") + '</tbody></table>'
+          : '<div style="font-size:8.8pt">مفيش حركات محتاجة مراجعة من ' + REV.nf(d.moves.total) + ' حركة.</div>')
+        : '<div style="font-size:8.8pt">مفيش حركات مستوردة في «حصر وتحليل» على الجهاز ده.</div>') +
+      '<div class="sec">٥) عدّ سريع أو من غير اسم عدّاد</div>' +
+      (d.fast.length
+        ? '<table class="mn-d"><thead><tr><th>العدّاد</th><th>بنود في ٥ دقايق</th><th>التاريخ</th></tr></thead><tbody>' +
+          d.fast.map(function (f) { return '<tr><td>' + esc2(f.by) + '</td><td class="num">' + f.n + '</td><td class="num">' + REV.dtm(f.ts) + '</td></tr>'; }).join("") + '</tbody></table>'
+        : '<div style="font-size:8.8pt">مفيش عدّ سريع بشكل غير معقول الشهر ده.</div>') +
+      (d.unnamed.n ? '<div style="font-size:8.8pt;margin-top:1mm">' + REV.nf(d.unnamed.n) + ' من ' + REV.nf(d.unnamed.total) + ' عملية عدّ الشهر ده من غير اسم عدّاد مسجّل.</div>' : '<div style="font-size:8.8pt;margin-top:1mm">كل عمليات العدّ الشهر ده عليها اسم عدّاد.</div>') +
+      '<div class="sig4"><div><b>المراجع</b><span class="nm">الاسم: ' + esc2(REV.reviewer() || "—") + '</span><span>التوقيع: ........</span></div></div>' +
       (window.__RVQRBLOCK ? window.__RVQRBLOCK({ scope: d.loc ? ("s:" + d.loc) : "all" }) : "") +
       '<div class="ft"><span>رأي المراجع — قراءة فقط من بيانات الجرد</span><span class="pgn">صفحة {{PG}} من {{TOT}}</span></div></div>';
     printOne(html, "رأي المراجع");
@@ -17339,7 +17390,7 @@ var REV = (function () {
       '<style>html,body{margin:0;padding:0;background:#fff}#printarea{display:block!important;font-size:0;line-height:0;margin:0;padding:0}' +
       '#printarea .mnp .sig4{display:grid;grid-template-columns:repeat(4,1fr);gap:2.5mm;margin-top:2mm}' +
       '#printarea .mnp .sig4 div{border:1px solid #d5dde5;border-radius:2mm;padding:1.6mm;text-align:center;font-size:8.6pt;color:#5b6b7c;min-height:15mm}' +
-      '#printarea .mnp .sig4 b{display:block;font-size:9pt;color:#16232f}#printarea .mnp .sig4 .nm{font-size:9pt;color:#16232f;font-weight:700}</style>' +
+      '#printarea .mnp .sig4 b{display:block;font-size:9pt;color:#16232f}#printarea .mnp .sig4 .nm{display:block;font-size:9pt;color:#16232f;font-weight:700;margin-bottom:.6mm}</style>' +
       '</head><body><div id="printarea">' + html.replace(/\{\{PG\}\}/g, "1").replace(/\{\{TOT\}\}/g, "1") + '</div></body></html>';
     if (window.__RVPRINTDOC) { window.__RVPRINTDOC(doc, "طباعة " + (label || "مستند")); return; }
     var f = document.createElement("iframe");
@@ -17353,7 +17404,9 @@ var REV = (function () {
   function lockedList() { return REV.LK.k.filter(function (x) { return x.status === "locked"; }).sort(function (a, b) { return (b.at || 0) - (a.at || 0); }); }
   function letterBody(lk) {
     var sn = lk.snap, T = sn.totals;
-    var acc = T.items ? Math.round(T.counted * 1000 / T.items) / 10 : 0;
+    /* v48.75: نفس تعريف الإنجاز — بنود الدفتر بس */
+    var _bcL = (T.ok || 0) + (T.short || 0) + (T.over || 0);
+    var acc = T.book ? Math.round(_bcL * 1000 / T.book) / 10 : 0;
     var top = (sn.rows || []).slice(0, 5);
     var reps = (sn.repeats || []).slice(0, 4);
     var causes = [], recs = [];
@@ -17386,7 +17439,7 @@ var REV = (function () {
       '<div style="margin-top:3mm">تحية طيبة وبعد،</div>' +
       '<p style="text-align:justify;margin:2mm 0">بالإشارة إلى أعمال الجرد المنفذة على ' + esc2(lk.loc || "مواقع المخازن") + ' عن فترة ' + esc2(REV.monAr(lk.period)) + '، ' +
       'وبعد مراجعة نتائج العدّ ومطابقتها بالرصيد الدفتري والمستندات المؤيدة، أتشرف بعرض نتيجة المراجعة على سيادتكم كما يلي:</p>' +
-      '<div><b>أولًا — نطاق المراجعة:</b> شملت المراجعة ' + REV.nf(T.items) + ' بند في الرصيد الدفتري، تم جرد ' + REV.nf(T.counted) + ' بند منها (نسبة إنجاز ' + acc + '%)، ' +
+      '<div><b>أولًا — نطاق المراجعة:</b> شملت المراجعة ' + REV.nf(T.book) + ' بند في الرصيد الدفتري، تم جرد ' + REV.nf(_bcL) + ' بند منها (نسبة إنجاز ' + acc + '%)' + (((T.counted - _bcL) > 0) ? ('، وفيه ' + REV.nf(T.counted - _bcL) + ' بند مش مسجّل في الدفتر اتجرَد وبرّه النسبة') : '') + '، ' +
       'وذلك عن ' + (lk.snap.locs && lk.snap.locs.length > 1 ? lk.snap.locs.length + ' موقع' : 'موقع واحد') + '. وقد اعتُمدت النتيجة وأُقفلت الفترة بتاريخ ' + REV.dt(lk.at) + '، ' +
       'وأصبحت أرقامها ثابتة لا تتغير، وبصمتها <span dir="ltr">' + esc2(lk.fp) + '</span>.</div>' +
       '<div style="margin-top:1.6mm"><b>ثانيًا — النتيجة الإجمالية:</b> بلغ عدد البنود المطابقة ' + REV.nf(T.ok) + ' بند، وعدد البنود التي ظهرت فيها فروق ' + REV.nf(T.short + T.over) + ' بند ' +
@@ -17426,9 +17479,12 @@ var REV = (function () {
     return h;
   }
   function wireLetter() {
-    el("rvback").onclick = function () { window.__RVGO("hub"); };
+    /* v48.75: شاشة الخطاب بترجع كارت «اقفل فترة الأول» لما مفيش قفل — مفيش #ltPrint ولا #rvback وقتها */
+    var _bk = el("rvback"); if (_bk) _bk.onclick = function () { window.__RVGO("hub"); };
     var s = el("ltSel"); if (s) s.onchange = function () { LT.id = s.value; window.__RVDRAW(); };
-    el("ltPrint").onclick = function () {
+    var _ltP = el("ltPrint");
+    if (!_ltP) return;
+    _ltP.onclick = function () {
       var lk = REV.LK.k.filter(function (x) { return x.id === LT.id; })[0];
       if (!lk) return;
       printOne(letterBody(lk), "خطاب الإدارة");
@@ -17758,7 +17814,7 @@ var REV = (function () {
       '#printarea .mnp.pk+.mnp.pk{page-break-before:always;break-before:page}' +
       '#printarea .mnp .sig4{display:grid;grid-template-columns:repeat(4,1fr);gap:2.5mm;margin-top:2mm}' +
       '#printarea .mnp .sig4 div{border:1px solid #d5dde5;border-radius:2mm;padding:1.6mm;text-align:center;font-size:8.6pt;color:#5b6b7c;min-height:15mm}' +
-      '#printarea .mnp .sig4 b{display:block;font-size:9pt;color:#16232f}#printarea .mnp .sig4 .nm{font-size:9pt;color:#16232f;font-weight:700}' +
+      '#printarea .mnp .sig4 b{display:block;font-size:9pt;color:#16232f}#printarea .mnp .sig4 .nm{display:block;font-size:9pt;color:#16232f;font-weight:700;margin-bottom:.6mm}' +
       '#printarea .mnp table.rvm-pt{width:100%;border-collapse:collapse;table-layout:fixed;margin-top:1.2mm}' +
       '#printarea .mnp table.rvm-pt th,#printarea .mnp table.rvm-pt td{border-bottom:1px solid #dde4ec;padding:.6mm 1.6mm;font-size:8.3pt;text-align:right;height:auto;line-height:1.25;white-space:normal;overflow-wrap:anywhere}' +
       '#printarea .mnp table.rvm-pt thead th{background:#eef2f6;font-weight:700;color:#0f3d5e}' +
@@ -18231,13 +18287,16 @@ var REV = (function () {
     }
     var svg = "";
     try { svg = window.__RVQRSVG ? window.__RVQRSVG(payload, 70) : ""; } catch (e) { svg = ""; }
-    return '<div style="display:flex;gap:2.5mm;align-items:center;margin-top:1.6mm;border-top:1px solid #dde4ec;padding-top:1.4mm">' +
+    /* v48.76: التوكن سطر مستقل بعرض الصفحة كلها، بلا التفاف */
+    return '<div class="rvqr-wrap" style="margin-top:1.6mm;border-top:1px solid #dde4ec;padding-top:1.4mm">' +
+      '<div style="display:flex;gap:2.5mm;align-items:center">' +
       '<div style="width:17mm;height:17mm;flex:0 0 auto">' + svg + '</div>' +
       '<div style="font-size:7.6pt;color:#5b6b7c;line-height:1.5">' +
       '<b style="font-size:8.2pt;color:#16232f;display:block">' + (kind === "lock" ? "✓ بصمة اعتماد" : "بصمة وقت الطباعة") + '</b>' +
       '<span style="display:block">' + esc(line) + '</span>' +
       '<span style="display:block">' + esc(sub) + ' · ' + REV.nf(st.rows) + ' سطر</span>' +
-      '<span dir="ltr" style="display:block;font-size:6.4pt">' + esc(payload) + '</span></div></div>';
+      '</div></div>' +
+      '<div dir="ltr" class="rvqr-fp" style="display:block;width:100%;margin-top:1mm;font-size:6.2pt;line-height:1.25;white-space:nowrap;word-break:normal;overflow-wrap:normal;letter-spacing:0">' + esc(payload) + '</div></div>';
   }
   function css() {
     return '.rvqr{display:flex;gap:2.5mm;align-items:center;margin-top:1.6mm;border-top:1px solid #dde4ec;padding-top:1.4mm}' +
@@ -21361,36 +21420,60 @@ var REV = (function () {
     try { window.print(); } catch (e) {}
   }
 
+  /* v48.75: تجميع التصنيف في مكان واحد — الشاشة والورق بيقروا منه نفس الصفوف ونفس الأرقام.
+     الحالات بتتوزّع بالحالة نفسها (status)، فصف فيه خلاف بين عدّادين بيتحسب «خلاف» مش «لم يُجرَد». */
+  function clsGroups(rows) {
+    var map = {}, tot = { cat: "الإجمالي", n: 0, ok: 0, short: 0, over: 0, none: 0, unk: 0, conf: 0 };
+    (rows || []).forEach(function (r) {
+      var k = (r && r.cat) || "بدون تصنيف";
+      var o = map[k] || (map[k] = { cat: k, n: 0, ok: 0, short: 0, over: 0, none: 0, unk: 0, conf: 0 });
+      o.n++; tot.n++;
+      var st = r && r.status ? r.status : "";
+      if (st === "ok") { o.ok++; tot.ok++; }
+      else if (st === "short") { o.short++; tot.short++; }
+      else if (st === "over") { o.over++; tot.over++; }
+      else if (st === "none") { o.none++; tot.none++; }
+      else if (st === "unk") { o.unk++; tot.unk++; }
+      else { o.conf++; tot.conf++; }
+    });
+    var list = Object.keys(map).map(function (k) { return map[k]; });
+    list.sort(function (a, b) { return b.n - a.n || String(a.cat).localeCompare(String(b.cat), "ar"); });
+    return { list: list, tot: tot };
+  }
+  window.__CLSGROUPS = clsGroups;
+  var CLS_COLS = ["التصنيف", "البنود", "مطابق", "عجز", "زيادة", "لم يُجرَد", "غير مسجل بالدفتر", "خلاف عدّادين"];
+  window.__CLSCARD = function (rows) {
+    var g = clsGroups(rows);
+    var head = CLS_COLS.map(function (h) { return "<th>" + h + "</th>"; }).join("");
+    var body = g.list.map(function (o) {
+      return "<tr><td>" + esc2(o.cat) + "</td><td>" + o.n + "</td><td>" + o.ok + "</td><td>" + o.short + "</td><td>" + o.over + "</td><td>" + o.none + "</td><td>" + o.unk + "</td><td>" + o.conf + "</td></tr>";
+    }).join("");
+    body += "<tr><td><b>الإجمالي</b></td><td><b>" + g.tot.n + "</b></td><td><b>" + g.tot.ok + "</b></td><td><b>" + g.tot.short + "</b></td><td><b>" + g.tot.over + "</b></td><td><b>" + g.tot.none + "</b></td><td><b>" + g.tot.unk + "</b></td><td><b>" + g.tot.conf + "</b></td></tr>";
+    return '<div class="card"><h2>حسب التصنيف</h2><div class="scroll"><table><tr>' + head + "</tr>" + body + "</table></div></div>";
+  };
   function clsData() {
     var d = window.__rpt || {};
     var rows = (d.rows || []).slice();
     if (!rows.length) return null;
-    var map = {};
-    rows.forEach(function (r) {
-      var k = r.cat || "بدون تصنيف";
-      var o = map[k] || (map[k] = { cat: k, n: 0, ok: 0, short: 0, over: 0, none: 0 });
-      o.n++;
-      if (!r.hasCount) o.none++;
-      else if (r.status === "ok") o.ok++;
-      else if (r.status === "short") o.short++;
-      else if (r.status === "over") o.over++;
-    });
-    return { loc: d.loc || "", list: Object.keys(map).map(function (k) { return map[k]; }).sort(function (a, b) { return b.n - a.n; }) };
+    var g = clsGroups(rows);
+    return { loc: d.loc || "", list: g.list, tot: g.tot };
   }
 
   function printCls() {
     try { if (window.hsrPrintReset) window.hsrPrintReset(); } catch (e) {}
     var data = clsData();
     if (!data) { try { toast("مفيش بنود في التقرير"); } catch (e) {} return; }
-    var head = '<tr class="hr"><td>التصنيف</td><td>البنود</td><td>مطابق</td><td>عجز</td><td>زيادة</td><td>لم يُجرد</td></tr>';
-    var tot = { n: 0, ok: 0, short: 0, over: 0, none: 0 };
+    /* v48.75: نفس أعمدة الشاشة بالحرف + سطر الإجمالي، من نفس الدالة */
+    var head = '<tr class="hr">' + CLS_COLS.map(function (h) { return "<td>" + h + "</td>"; }).join("") + '</tr>';
+    var tot = data.tot;
     var rows = data.list.map(function (o) {
-      tot.n += o.n; tot.ok += o.ok; tot.short += o.short; tot.over += o.over; tot.none += o.none;
       return "<tr><td>" + esc2(o.cat) + '</td><td dir="ltr">' + fmt2(o.n) + '</td><td dir="ltr">' + fmt2(o.ok) +
-        '</td><td dir="ltr">' + fmt2(o.short) + '</td><td dir="ltr">' + fmt2(o.over) + '</td><td dir="ltr">' + fmt2(o.none) + "</td></tr>";
+        '</td><td dir="ltr">' + fmt2(o.short) + '</td><td dir="ltr">' + fmt2(o.over) + '</td><td dir="ltr">' + fmt2(o.none) +
+        '</td><td dir="ltr">' + fmt2(o.unk) + '</td><td dir="ltr">' + fmt2(o.conf) + "</td></tr>";
     }).join("");
     rows += '<tr><td><b>الإجمالي</b></td><td dir="ltr"><b>' + fmt2(tot.n) + '</b></td><td dir="ltr"><b>' + fmt2(tot.ok) +
-      '</b></td><td dir="ltr"><b>' + fmt2(tot.short) + '</b></td><td dir="ltr"><b>' + fmt2(tot.over) + '</b></td><td dir="ltr"><b>' + fmt2(tot.none) + "</b></td></tr>";
+      '</b></td><td dir="ltr"><b>' + fmt2(tot.short) + '</b></td><td dir="ltr"><b>' + fmt2(tot.over) + '</b></td><td dir="ltr"><b>' + fmt2(tot.none) +
+      '</b></td><td dir="ltr"><b>' + fmt2(tot.unk) + '</b></td><td dir="ltr"><b>' + fmt2(tot.conf) + "</b></td></tr>";
     a4({
       title: "تقرير التصنيف",
       sub: "الموقع: <b>" + esc2(data.loc) + "</b> — التاريخ: " + dayStr() + " — عدد التصنيفات: " + fmt2(data.list.length),
