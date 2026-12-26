@@ -508,7 +508,7 @@ const esc = (s) =>
       ],
   );
 const KEY = "shorouk_inventory_v1";
-const APP_VER = "v48.69-rev-prod";
+const APP_VER = "v48.71-rev-prod";
 const SAFE = /[?&]safe=1/.test(location.search),
   NOSW = SAFE || /[?&]sw=off/.test(location.search);
 let S = {
@@ -8609,7 +8609,7 @@ select.hsr-cmp.on{background:var(--pri);color:#fff}
 "use strict";
 
 var HASR_PROD = true;  /* نسخة الإنتاج: خليها true عشان شريط build والتحذير الأصفر يختفوا */
-var HVER = "v48.69-rev-prod";
+var HVER = "v48.71-rev-prod";
 var DB_NAME = "shorouk_hasr_v1";
 var DB_VER = 1;
 var LS_KEY = "shorouk_hasr_v1_data";
@@ -8669,6 +8669,15 @@ function fp16(s) { return (hash36(s, 7) + hash36(s, 31)).slice(0, 16).padEnd(16,
 function uid16() { return (Date.now().toString(36) + Math.random().toString(36).slice(2, 8)).slice(0, 16); }
 function nz(v) { return String(v == null ? "" : v).trim(); }
 function hnorm(v) {
+  var _k = v == null ? "" : String(v);
+  var _c = __HNM.get(_k);
+  if (_c !== undefined) return _c;
+  var _r = hnormCalc(_k);
+  if (__HNM.size > 60000) __HNM.clear();
+  __HNM.set(_k, _r);
+  return _r;
+}
+function hnormCalc(v) {
   return nz(v)
     .replace(/[\u0623\u0625\u0622\u0671]/g, "\u0627")
     .replace(/\u0624/g, "\u0648").replace(/\u0626/g, "\u064A").replace(/\u0649/g, "\u064A")
@@ -8677,6 +8686,15 @@ function hnorm(v) {
 }
 function fmtN(n) {
   if (n == null || n === "" || isNaN(n)) return "—";
+  var _k = typeof n === "number" ? n : Number(n);
+  var _c = __FNM.get(_k);
+  if (_c !== undefined) return _c;
+  var _r = fmtNCalc(n);
+  if (__FNM.size > 40000) __FNM.clear();
+  __FNM.set(_k, _r);
+  return _r;
+}
+function fmtNCalc(n) {
   var v = Math.round(Number(n) * 1000) / 1000;
   /* bdi عشان السالب ما يتقلبش في اتجاه الكتابة من اليمين */
   return "<bdi>" + v.toLocaleString("en-US", { maximumFractionDigits: 3 }) + "</bdi>";
@@ -8984,13 +9002,24 @@ var __DATAV = 0;     /* بيزيد مع أي كتابة في مخزن الحصر
 var __CK = null;     /* مفتاح الكاش الحالي */
 var __CE = {};       /* القيم المحسوبة */
 var __NC = 0;        /* للاختبار بس: لما يتحدد، كل نداء بيحسب من الأول */
-function dataTouch() { __DATAV++; }
+function dataTouch() { __DATAV++; try { memoClear(); } catch (e) {} }
 function cacheKey() {
+  /* v48.71: المفتاح بقى على مستوى البيانات مش الرسمة — أي ضغطة على فلتر أو تبديل تبويب
+     بتعيد استخدام نفس النتيجة المحسوبة، واللي بيبطّلها بس تغيّر البيانات أو الدفتر. */
   if (window.__NOCACHE) return __RV + "|" + __DATAV + "|" + (++__NC);
-  return __RV + "|" + __DATAV + "|" + H.moves.length + "|" + S.items.length;
+  return __DATAV + "|" + H.moves.length + "|" + S.items.length + "|" + (window.__HASR_BOOKV || 0);
 }
+/* كاش نصّي عام للدوال النقية اللي بتتنادى مئات الآلاف من المرات */
+var __HNM = new Map(), __FNM = new Map();
+function memoClear() { __HNM.clear(); __FNM.clear(); }
 function cHas(name) { return __CK === cacheKey() && Object.prototype.hasOwnProperty.call(__CE, name); }
 function cset(name, v) { if (__CK !== cacheKey()) { __CK = cacheKey(); __CE = {}; } __CE[name] = v; return v; }
+/* ===== v48.70: حدود العرض =====
+   الاستعلام وقائمة الأخطاء بيرسموا أول ١٠٠ صف بس، وزرار «اعرض ١٠٠ كمان».
+   الأرقام والإجماليات كلها بتتحسب من القايمة الكاملة قبل القص، فمفيش أي تغيير في أي رقم. */
+var Q_PAGE = 100, E_PAGE = 100;
+function qLim() { if (!(H.qLimit > 0)) H.qLimit = Q_PAGE; return H.qLimit; }
+function eLim() { if (!(H.eLimit > 0)) H.eLimit = E_PAGE; return H.eLimit; }
 function bookIdx() {
   if (BIDX && BLEN === S.items.length) return BIDX;
   var m = new Map(), z = new Map();
@@ -9088,7 +9117,16 @@ function bookItemsAt(loc, q) {
 }
 
 /* ---------- 6) الحركة: بناء، جوانب، تحقق ---------- */
+var __SDC = new WeakMap();
 function sides(m) {
+  var _k = cacheKey();
+  var _e = __SDC.get(m);
+  if (_e && _e.k === _k) return _e.r;
+  var _r = sidesCalc(m);
+  __SDC.set(m, { k: _k, r: _r });
+  return _r;
+}
+function sidesCalc(m) {
   var q = Math.abs(Number(m.qty) || 0);
   if (!q) return [];
   if (m.status === "void" || m.status === "excluded") return [];
@@ -9109,7 +9147,8 @@ function moveLoc(m) {
   return m.loc || "";
 }
 function activeMoves() {
-  return H.moves.filter(function (m) { return m.status !== "void" && m.status !== "excluded"; });
+  if (cHas("am")) return __CE.am;
+  return cset("am", H.moves.filter(function (m) { return m.status !== "void" && m.status !== "excluded"; }));
 }
 function dupKey(ref, code, date, qty) { return hnorm(ref) + "|" + hnorm(code) + "|" + date + "|" + (Math.round((Number(qty) || 0) * 1000) / 1000); }
 
@@ -9117,8 +9156,8 @@ function dupKey(ref, code, date, qty) { return hnorm(ref) + "|" + hnorm(code) + 
 function pill(id, label, on) {
   return '<button class="b sm ' + (on ? "" : "sec") + '" data-hv="' + id + '">' + label + "</button>";
 }
-function shell(body) {
-  var st = statLine();
+function shell(body, stPre) {
+  var st = stPre != null ? stPre : statLine();
   return '' +
     '<div class="hsr">' +
     '<div class="hsr-hd">' +
@@ -10278,7 +10317,16 @@ function priceMap() {
   if (!H.meta.prices) H.meta.prices = {};
   return H.meta.prices;
 }
+var __LVC = new WeakMap();
 function lineValue(l) {
+  var _k = cacheKey();
+  var _e = __LVC.get(l);
+  if (_e && _e.k === _k) return _e.r;
+  var _r = lineValueCalc(l);
+  __LVC.set(l, { k: _k, r: _r });
+  return _r;
+}
+function lineValueCalc(l) {
   var price = Number(l.price) || 0;
   if (!(price > 0)) price = Number(priceMap()[hnorm(l.m && l.m.code)]) || 0;
   if (!(price > 0)) return null;
@@ -10357,17 +10405,31 @@ function periodStats(moves, inside) {
   return { n: lines.length, docs: Object.keys(docs).length, val: val, priced: priced };
 }
 /* سطر واحد لكل حركة — التحويل مبيتكررش مرتين (كان بيطلع مرتين بنفس رقم السطر والقيمة) */
-function queryLines(moves, inside) {
-  var out = [];
-  moves.forEach(function (m) {
-    var sd = sides(m);
-    if (!sd.length) return;
+var __LNC = new WeakMap();
+function lineOf(m) {
+  var _k = cacheKey();
+  var _e = __LNC.get(m);
+  if (_e && _e.k === _k) return _e.r;
+  var sd = sides(m);
+  var _r = null;
+  if (sd.length) {
     var loc = (m.type === "transfer")
       ? (m.fromLoc || m.toLoc || m.loc || "")
       : sd[0].loc;
-    if (inside && !tokMatch(moveSearchTxt(m), inside)) return;
-    out.push({ m: m, loc: loc, q: Math.abs(Number(m.qty) || 0), unit: m.unitBase, price: Number(m.price) || 0 });
-  });
+    _r = { m: m, loc: loc, q: Math.abs(Number(m.qty) || 0), unit: m.unitBase, price: Number(m.price) || 0 };
+  }
+  __LNC.set(m, { k: _k, r: _r });
+  return _r;
+}
+function queryLines(moves, inside) {
+  var out = [];
+  for (var i = 0; i < moves.length; i++) {
+    var m = moves[i];
+    var l = lineOf(m);
+    if (!l) continue;
+    if (inside && !tokMatch(moveSearchTxt(m), inside)) continue;
+    out.push(l);
+  }
   return out;
 }
 function barsChart(title, rows, unitTxt, note, head) {
@@ -10501,7 +10563,7 @@ function viewQueryInner(step) {
     ? unitKeys.map(function (u) { return '<span class="hsr-qu"><b>' + fmtN(byUnit[u].q) + "</b> <u>" + esc2(u) + "</u></span>"; }).join("")
     : "—";
   var valTxt = priced ? fmtN(Math.round(valSum)) + " ج.م" : '<span class="mut">بدون معدّل</span>';
-  var lim = Math.min(rows.length, H.limit);
+  var lim = Math.min(rows.length, qLim());
   var cmpTxt = "";
   if (q.cmp) {
     var per = cmpPeriod(q);
@@ -10641,7 +10703,7 @@ function viewQueryInner(step) {
         "</div></div>"
       : "") +
     '<div class="card"><h2>التفصيل (الجدول) — ' + arN(lines.length, "move") + " في " + arN(nDocs, "doc") + "</h2>" + cardHtml + '<div class="hsr-desk">' + tableHtml + "</div>" +
-      (rows.length > lim ? '<div class="row" style="margin-top:8px"><button class="b sec" id="qmore">اعرض ٣٠٠ كمان</button></div>' : "") +
+      (rows.length > lim ? '<div class="row" style="margin-top:8px;align-items:center;gap:8px"><button class="b sec" id="qmore100">اعرض ١٠٠ كمان</button><span class="mut">فيه ' + arN(rows.length - lim, "row") + ' كمان</span></div>' : "") +
       '<div class="mut" style="margin-top:6px">الترتيب بالأحدث فوق · رقم السطر هو رقم الصف في شيت الإكسل · التصدير بياخد اللوحة + الجدول كامل.</div>' +
     "</div>";
   step("render");
@@ -11086,7 +11148,8 @@ function viewErr() {
   var nRows = Object.keys(rowSet).length;
   var nErr = items.length;
   var nAllErr = errItemsAll().length;
-  var shown = items.slice(0, Math.min(items.length, H.limit));
+  var _el = Math.min(items.length, eLim());
+  var shown = items.slice(0, _el);
 
   var cards = shown.map(function (it) {
     return '<div class="hsr-li">' +
@@ -11165,6 +11228,7 @@ function viewErr() {
       (nErr
         ? '<div class="hsr-list hsr-qcards">' + cards + "</div>" + '<div class="hsr-desk">' + table + "</div>"
         : '<div class="mut">مفيش أخطاء في الحركات الحالية.</div>') +
+      (nErr > shown.length ? '<div class="row" style="margin-top:8px;align-items:center;gap:8px"><button class="b sec" id="emore100">اعرض ١٠٠ كمان</button><span class="mut">فيه ' + arN(nErr - shown.length, "row") + ' كمان</span></div>' : "") +
     "</div>";
 }
 
@@ -11195,6 +11259,8 @@ window.__hasrDbg = function () {
 };
 function utrBuild() {
   var st = utrState(), win = st.win || 7;
+  var _uk = "utr|" + win + "|" + (st.loc || "") + "|" + (st.near ? 1 : 0);
+  if (cHas(_uk)) return __CE[_uk];
   var all = activeMoves();
   var self = [], outs = [], ins = [];
   /* التحويل عند محمد = طرفين: «صرف خارجي» خارج من الموقع + «إضافة محولة» داخل للموقع المستلم */
@@ -11266,7 +11332,7 @@ function utrBuild() {
     open = open.filter(hit);
     self = self.filter(function (m) { return moveLoc(m) === st2.loc || m.fromLoc === st2.loc || m.toLoc === st2.loc; });
   }
-  return { self: self, pairs: pairs, open: open, openOut: openOut, openIn: openIn };
+  return cset(_uk, { self: self, pairs: pairs, open: open, openOut: openOut, openIn: openIn });
 }
 /* تقسيم أزواج التحويل — مصدر واحد لكل الشاشات: مطابق = نفس الكمية ونفس التاريخ */
 function utrSplit(R) {
@@ -12549,8 +12615,21 @@ function hasrView() {
   else body = viewMoves();
   var app = $("#app");
   if (!app) return;
-  app.innerHTML = shell(body);
-  bind();
+  /* v48.71: لو الهيدر/الشريط ما اتغيروش، بنبدّل #hsr-body بس —
+     المتصفح مابيعيدش بناء ولا يرسم الهيدر والتبويبات كل مرة. */
+  var stNow = statLine();
+  var sig = [H.view, H.moreOpen ? 1 : 0, bookEmpty() ? 1 : 0, H.settingsOpen ? 1 : 0, H.mode, stNow].join("|");
+  var cur = app.querySelector(".hsr");
+  if (cur && cur.getAttribute("data-sig") === sig) {
+    var bEl = cur.querySelector("#hsr-body");
+    if (bEl) { bEl.innerHTML = body; bind(); }
+    else { app.innerHTML = shell(body, stNow); var n1 = app.querySelector(".hsr"); if (n1) n1.setAttribute("data-sig", sig); bind(); }
+  } else {
+    app.innerHTML = shell(body, stNow);
+    var n2 = app.querySelector(".hsr");
+    if (n2) n2.setAttribute("data-sig", sig);
+    bind();
+  }
   if (H.view === "haras") {
     /* الشاشة بتفتح بالتفصيل المحدود على طول — التقسيم لصفحات A4 بيحصل وقت الطباعة بس */
     try { var pw = document.querySelector(".hsr-print"); if (pw) window.__harasPrintSrc = pw.outerHTML; } catch (e) {}
@@ -12576,7 +12655,7 @@ function bind() {
     var tmr = null;
     q.oninput = function () {
       clearTimeout(tmr);
-      tmr = setTimeout(function () { H.q.text = q.value; H.limit = 300; hasrView(); var n = $("#hq"); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 350);
+      tmr = setTimeout(function () { H.q.text = q.value; H.limit = 300; H.qLimit = Q_PAGE; hasrView(); var n = $("#hq"); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 350);
     };
   }
   var bindSel = function (id, fn) { var e = $(id); if (e) e.onchange = function () { fn(e.value); hasrView(); }; };
@@ -12798,13 +12877,13 @@ function bind() {
 
   /* الأخطاء */
   var et = $("#etype");
-  if (et) et.onchange = function () { errState().type = et.value; hasrView(); };
+  if (et) et.onchange = function () { errState().type = et.value; H.eLimit = E_PAGE; hasrView(); };
   var el = $("#eloc");
-  if (el) el.onchange = function () { errState().loc = el.value; hasrView(); };
+  if (el) el.onchange = function () { errState().loc = el.value; H.eLimit = E_PAGE; hasrView(); };
   var er = $("#erows");
-  if (er) er.onchange = function () { errState().rowsOnly = er.checked; hasrView(); };
+  if (er) er.onchange = function () { errState().rowsOnly = er.checked; H.eLimit = E_PAGE; hasrView(); };
   app.querySelectorAll("[data-et]").forEach(function (b) {
-    b.onclick = function () { errState().type = b.getAttribute("data-et"); hasrView(); };
+    b.onclick = function () { errState().type = b.getAttribute("data-et"); H.eLimit = E_PAGE; hasrView(); };
   });
   app.querySelectorAll("[data-fixid]").forEach(function (b) {
     b.onclick = function () {
@@ -12842,7 +12921,7 @@ function bind() {
   bindQ("#qloc", function (v) { qState().loc = v; });
   bindD("#qfrom", function (v) { qState().from = v; });
   bindD("#qto", function (v) { qState().to = v; });
-  bindQ("#qagg", function (v) { qState().agg = v; H.limit = 300; });
+  bindQ("#qagg", function (v) { qState().agg = v; H.limit = 300; H.qLimit = Q_PAGE; });
   var qin = $("#qinside");
   if (qin) {
     var qt = null;
@@ -12860,12 +12939,16 @@ function bind() {
   }
   var qmore = $("#qmore");
   if (qmore) qmore.onclick = function () { H.limit += 300; hasrView(); };
+  var q100 = $("#qmore100");
+  if (q100) q100.onclick = function () { H.qLimit = qLim() + Q_PAGE; hasrView(); };
+  var e100 = $("#emore100");
+  if (e100) e100.onclick = function () { H.eLimit = eLim() + E_PAGE; hasrView(); };
   var unear = $("#unear");
   if (unear) unear.onchange = function () { utrState().near = !!unear.checked; hasrView(); };
   var qsc = $("#qscope");
-  if (qsc) qsc.onchange = function () { qState().scope = qsc.value; H.limit = 300; hasrView(); };
+  if (qsc) qsc.onchange = function () { qState().scope = qsc.value; H.limit = 300; H.qLimit = Q_PAGE; hasrView(); };
   var qtotl = $("#qtoTl");
-  if (qtotl) qtotl.onclick = function () { qState().type = "transferLike"; H.limit = 300; hasrView(); };
+  if (qtotl) qtotl.onclick = function () { qState().type = "transferLike"; H.limit = 300; H.qLimit = Q_PAGE; hasrView(); };
   var qtex = $("#qtypeexp");
   if (qtex) qtex.onclick = function () { try { exportQType(); } catch (e) { say("التصدير فشل: " + (e && e.message ? e.message : "")); } };
   var qexp = $("#qexp");
@@ -12883,7 +12966,7 @@ function bind() {
   bindD("#qct", function (v) { qState().cto = v; });
   bindQ("#qcunit", function (v) { qState().cunit = v; });
   var qapply = $("#qapply");
-  if (qapply) qapply.onclick = function () { H.limit = 300; hasrView(); };
+  if (qapply) qapply.onclick = function () { H.limit = 300; H.qLimit = Q_PAGE; hasrView(); };
   app.querySelectorAll("[data-qmode]").forEach(function (b) {
     b.onclick = function () { qState().mode = b.getAttribute("data-qmode"); hasrView(); };
   });
