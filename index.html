@@ -508,7 +508,7 @@ const esc = (s) =>
       ],
   );
 const KEY = "shorouk_inventory_v1";
-const APP_VER = "v48.76-rev-prod";
+const APP_VER = "v48.77-rev-prod";
 const SAFE = /[?&]safe=1/.test(location.search),
   NOSW = SAFE || /[?&]sw=off/.test(location.search);
 let S = {
@@ -1749,6 +1749,31 @@ function pickDup(t, code, list) {
     };
   });
 }
+/* ===== v48.77: بوابة تسجيل الباركود =====
+   نفس الكود ما يتسجلش تاني طول ما هو قدام الكاميرا: أول قراءة تتسجل، وبعدها نفس الكود
+   بيتجاهل لحد ما يختفي (مفيش قراءة ١.٢ ثانية) أو تعدي ٧ ثواني. كود مختلف = عملية جديدة. */
+var __SCANG = { code: "", regAt: 0, hits: 0 };
+function scanHitBadge(code, n) {
+  try {
+    var b = document.getElementById("scanhit");
+    if (!b) { b = document.createElement("div"); b.id = "scanhit"; document.body.appendChild(b); }
+    b.textContent = "✓ اتسجل " + n + (code ? " · " + code : "");
+    b.style.cssText = "position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#0B2239;color:#fff;padding:7px 14px;border-radius:999px;font-size:13px;z-index:100000;opacity:.96;font-family:inherit";
+    clearTimeout(window.__SHTO);
+    window.__SHTO = setTimeout(function () { try { b.remove(); } catch (e) {} }, 1700);
+  } catch (e) {}
+}
+function scanGate(code, now) {
+  var n = now || Date.now();
+  code = String(code == null ? "" : code).trim();
+  if (!code) return false;
+  if (code === __SCANG.code && (n - __SCANG.regAt) < 7000) return false;
+  __SCANG.code = code; __SCANG.regAt = n; __SCANG.hits++;
+  scanHitBadge(code, __SCANG.hits);
+  return true;
+}
+function scanGateRelease() { __SCANG.code = ""; }
+try { window.__SCAN_GATE = scanGate; window.__SCAN_RELEASE = scanGateRelease; window.__SCAN_HITS = function () { return __SCANG.hits; }; } catch (e) {}
 function lookup(raw) {
   const t = S.tasks.find((x) => x.id === S.activeTask);
   let code = String(raw || "").trim();
@@ -2090,7 +2115,7 @@ async function startCam() {
   else document.body.appendChild(r1);
   try {
     cam = new Html5Qrcode("reader");
-    let last = 0;
+    let holdTimer = null;
     const rdr = $("#reader");
     await cam.start(
       { facingMode: "environment" },
@@ -2106,10 +2131,12 @@ async function startCam() {
         experimentalFeatures: { useBarCodeDetectorIfSupported: true },
       },
       (txt, res) => {
-        const n = Date.now();
-        if (n - last < 1500) return;
-        last = n;
-        $("#code").value = txt;
+        const code = String(txt || "").trim();
+        if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+        /* الكود لسه قدام الكاميرا: بنعيد ضبط مؤقت «الاختفاء» وبنسجّلهوش تاني */
+        if (!scanGate(code)) { holdTimer = setTimeout(scanGateRelease, 1200); return; }
+        holdTimer = setTimeout(scanGateRelease, 1200);
+        $("#code").value = code;
         const mk = fmtMode(res && res.result && res.result.format);
         if (mk) {
           if (mk !== scanMode()) setScanMode(mk, true);
@@ -2843,7 +2870,21 @@ let rLimit = 150,
 function vReports() { __vReports0(); try { window.__decMount && window.__decMount(); } catch (e) {} }
 function __vReports0() {
   const locs = locations();
-  if (!rLoc || !locs.includes(rLoc)) rLoc = locs[0] || "";
+  if (!rLoc || !locs.includes(rLoc)) {
+    /* v48.77: الافتراضي = موقع المهمة النشطة، وإلا أول موقع فيه بنود (مش أول موقع أبجديًا) */
+    let _p = "";
+    try {
+      const _at = (S.tasks || []).filter((t) => t && !t.del && t.id === S.activeTask)[0];
+      if (_at && _at.loc && locs.indexOf(_at.loc) >= 0) _p = _at.loc;
+    } catch (e) {}
+    if (!_p) {
+      for (let i = 0; i < locs.length; i++) {
+        const L = locs[i];
+        if ((S.items || []).some((x) => x && !x.del && x.loc === L)) { _p = L; break; }
+      }
+    }
+    rLoc = _p || locs[0] || "";
+  }
   if (!locs.length) {
     $("#app").innerHTML =
       `<div class="card">لا توجد بيانات. استورد الأرصدة أولاً.</div>`;
@@ -8616,7 +8657,7 @@ select.hsr-cmp.on{background:var(--pri);color:#fff}
 "use strict";
 
 var HASR_PROD = true;  /* نسخة الإنتاج: خليها true عشان شريط build والتحذير الأصفر يختفوا */
-var HVER = "v48.76-rev-prod";
+var HVER = "v48.77-rev-prod";
 var DB_NAME = "shorouk_hasr_v1";
 var DB_VER = 1;
 var LS_KEY = "shorouk_hasr_v1_data";
@@ -12210,6 +12251,7 @@ function asciiName(name) {
 }
 function saveBlob(blob, name) {
   try {
+    try { window.__LASTSAVE = { name: name, size: blob && blob.size ? blob.size : 0, at: Date.now() }; } catch (e0) {}
     var a = document.createElement("a"), u = URL.createObjectURL(blob);
     a.href = u;
     a.download = asciiName(name);
@@ -12732,7 +12774,15 @@ function bind() {
   var exr = $("#hsr-raw");
   if (exr) exr.onclick = function () { try { exportRaw(); } catch (e) { say("التصدير فشل: " + (e && e.message ? e.message : "")); } };
   var ex = $("#hsr-exp");
-  if (ex) ex.onclick = function () { try { exportXlsx(); } catch (e) { say("التصدير فشل: " + (e && e.message ? e.message : "")); } };
+  if (ex) ex.onclick = function () {
+    /* v48.77: اللوحة ما كانتش بتحدد فلتر، فالتصدير كان بيرجع «مفيش حركات في الفلتر».
+       بنصدّر كل الحركات النشطة بنفس فلتر اللوحة (كل الحركات) وبعدها نرجّع الفلتر القديم. */
+    var oldF = H.f;
+    H.f = { from: "", to: "", type: "all", locs: [], text: "", unit: "all", status: "open", ref: "" };
+    try { exportXlsx("hasr-report-" + isoToday()); }
+    catch (e) { say("التصدير فشل: " + (e && e.message ? e.message : "")); }
+    finally { H.f = oldF; }
+  };
 
   /* الحركات */
   var q = $("#hq");
@@ -14063,7 +14113,7 @@ function viewSubcon() {
   var noPartyNote = noParty
     ? '<div class="hsr-warn" style="margin-top:8px">الشيت مفيهوش عمود «الجهة/المشروع» ولا «المورد» على حركات الصرف: ' + fmtN(noParty.n) +
       " حركة صرف (" + Object.keys(noParty.qty).map(function (u) { return fmtT(noParty.qty[u]) + " " + esc2(u); }).join(" · ") +
-      "اتجمعت تحت «بدون جهة مسجّلة في الشيت». اكتب الجهة على الحركة (أو أضف عمود «الجهة/المشروع» في الشيت) وهيظهر المقاول هنا لوحده.</div>"
+      " اتجمعت تحت «بدون جهة مسجّلة في الشيت». اكتب الجهة على الحركة (أو أضف عمود «الجهة/المشروع» في الشيت) وهيظهر المقاول هنا لوحده.</div>"
     : "";
   var printRows = shown.map(function (r) {
     var qtyTxt = Object.keys(r.qty).map(function (u) { return fmtT(r.qty[u]) + " " + esc2(u); }).join(" · ");
