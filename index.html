@@ -486,7 +486,7 @@ const esc = (s) =>
       ],
   );
 const KEY = "shorouk_inventory_v1";
-const APP_VER = "v48.82-rev-prod";
+const APP_VER = "v48.84-rev-prod";
 const SAFE = /[?&]safe=1/.test(location.search),
   NOSW = SAFE || /[?&]sw=off/.test(location.search);
 let S = {
@@ -15702,7 +15702,7 @@ document.addEventListener("click", function (e) {
       var g = null;
       try { g = detectGrid(cv); } catch (e) { g = null; }
       if (!g) return;
-      if (g.rows.length < 4 || g.cols.length < 5) return;   /* مش جدول حقيقي — خطوط المكتب أو حدود الورقة */
+      if (g.cols.length < 5) return;   /* مش جدول حقيقي — لازم أعمدة إذن على الأقل */
       var score = g.rows.length * g.cols.length;
       if (!best || score > best.score) best = { grid: g, rot: deg, canvas: cv, score: score };
     });
@@ -15758,7 +15758,7 @@ document.addEventListener("click", function (e) {
     var x0 = Math.max(0, rect[0] + pad), y0 = Math.max(0, rect[1] + pad);
     var x1 = Math.min(im.naturalWidth || im.width, rect[2] - pad), y1 = Math.min(im.naturalHeight || im.height, rect[3] - pad);
     var cw = Math.max(1, x1 - x0), ch = Math.max(1, y1 - y0);
-    var k = Math.max(2, Math.min(8, Math.round(44 / ch)));
+    var k = Math.max(ch > 120 ? 3 : 2, Math.min(8, Math.round(44 / ch)));
     var cv = document.createElement("canvas");
     cv.width = (cw + 20) * k; cv.height = (ch + 20) * k;
     var cx = cv.getContext("2d");
@@ -15852,18 +15852,84 @@ document.addEventListener("click", function (e) {
 
   async function readHeader(w, im, g) {
     var rect = [0, 0, g.w, Math.max(10, g.band[0] - 2)];
-    var out = { docNos: [], type: "", project: "", supplier: "", store: "", dateISO: "", monthWord: "", notes: "", order: "", car: "", raw: "",
+    return headerFromRect(w, im, rect, g);
+  }
+
+  /* قراءة الرأس من أي مستطيل — بتتستخدم للصفحة كلها لو الجدول ما اتلقاش */
+  /* قراءة label → value بالمساحة: القيمة في المربع اللي على شمال اللافتة */
+  var FIELDS = [
+    { key: "docNos", ar: ["رقم الاذن", "رقم الإذن"] },
+    { key: "type", ar: ["نوع الاذن"] },
+    { key: "project", ar: ["المشروع"] },
+    { key: "supplier", ar: ["المورد"] },
+    { key: "store", ar: ["المخزن"] },
+    { key: "dateISO", ar: ["التاريخ"] },
+    { key: "order", ar: ["امر التوريد"] },
+    { key: "car", ar: ["رقم السياره", "رقم السيار"] },
+    { key: "notes", ar: ["ملاحظات"] }
+  ];
+  function isLabelWord(t) {
+    var n = norm(t);
+    if (!n) return false;
+    for (var i = 0; i < FIELDS.length; i++) {
+      for (var j = 0; j < FIELDS[i].ar.length; j++) {
+        var a = norm(FIELDS[i].ar[j]);
+        if (n === a || n.indexOf(a) === 0 || a.indexOf(n) === 0 && n.length >= 3) return true;
+      }
+    }
+    return false;
+  }
+  function byWords(lines) {
+    var out = {};
+    (lines || []).forEach(function (ln) {
+      var ws = ln.words || [];
+      for (var i = 0; i < ws.length; i++) {
+        var lab = norm(ws[i].text || "");
+        if (!lab) continue;
+        var f = null;
+        for (var k = 0; k < FIELDS.length && !f; k++) {
+          for (var j = 0; j < FIELDS[k].ar.length; j++) {
+            var a = norm(FIELDS[k].ar[j]);
+            if (lab === a || lab.indexOf(a) === 0) { f = FIELDS[k]; break; }
+          }
+        }
+        if (!f || out[f.key]) continue;
+        var left = ws.filter(function (w2) { return w2.bbox && w2.bbox.x1 <= ws[i].bbox.x0 + 2; });
+        left.sort(function (p, q) { return q.bbox.x0 - p.bbox.x0; });
+        var vals = [];
+        for (var z = 0; z < left.length; z++) {
+          if (isLabelWord(left[z].text)) break;
+          vals.push(left[z].text);
+          if (vals.length >= 5) break;
+        }
+        if (vals.length) out[f.key] = clean(vals.join(" "));
+      }
+    });
+    return out;
+  }
+
+  async function headerFromRect(w, im, rect, g) {
+    var out = { docNos: [], type: "", project: "", supplier: "", store: "", dateISO: "", monthWord: "", notes: "", order: "", car: "", raw: "", sug: {},
       src: { docNos: "ocr", type: "ocr", project: "ocr", supplier: "ocr", store: "ocr", dateISO: "ocr", order: "ocr", car: "ocr", notes: "ocr" } };
-    if (rect[3] < 20) return out;
+    if (rect[3] - rect[1] < 20) return out;
     await setMode(w, "ara", "6");
     var txt = "";
-    try { var r1 = await w.recognize(cropCell(im, rect, { pad: 0 })); txt = clean(r1 && r1.data ? r1.data.text : ""); } catch (e) {}
+    try {
+      var r1 = await w.recognize(cropCell(im, rect, { pad: 0 }));
+      txt = clean(r1 && r1.data ? r1.data.text : "");
+      var arCount = function (s) { return (String(s).match(/[\u0621-\u064A]/g) || []).length; };
+      await setMode(w, "ara", "4");
+      var r1b = await w.recognize(cropCell(im, rect, { pad: 0 }));
+      var t2b = clean(r1b && r1b.data ? r1b.data.text : "");
+      if (arCount(txt) < 20 && arCount(t2b) > arCount(txt)) txt = t2b;   /* psm 4 بس لو psm 6 طلع شبه فاضي */
+      window.__PMLINES = (r1 && r1.data && r1.data.lines) || [];
+    } catch (e) {}
     out.raw = txt;
     await setMode(w, "num", "6");
     var dg = "";
     try { var r2 = await w.recognize(cropCell(im, rect, { pad: 0 })); dg = clean(r2 && r2.data ? r2.data.text : ""); } catch (e) {}
 
-    var nos = [], seen = {};
+    var nos = [], seen = {}, bestConf = 0;
     (function () {
       var ln = (r2 && r2.data && r2.data.lines) || [];
       ln.forEach(function (x) {
@@ -15872,7 +15938,10 @@ document.addEventListener("click", function (e) {
         if (bb.y0 > g.band[0] * 0.5) return;
         if (bb.x0 < g.w * 0.45) return;
         var t = clean(x.text).replace(/[^\d]/g, "");
-        if (t.length >= 4 && t.length <= 8 && !seen[t]) { seen[t] = 1; nos.push(t); }
+        if (t.length >= 4 && t.length <= 8 && !seen[t]) {
+          seen[t] = 1; nos.push(t);
+          bestConf = Math.max(bestConf, Number(x.confidence) || 0);
+        }
       });
     })();
     if (!nos.length) {
@@ -15880,16 +15949,32 @@ document.addEventListener("click", function (e) {
         .replace(/\d{4,}/g, function (m) { if (!seen[m]) { seen[m] = 1; nos.push(m); } return m; });
     }
     nos = nos.filter(function (n) { return !/^(19|20)\d\d$/.test(n); });
-    out.docNos = nos.slice(0, 4);
+
+    /* الثقافة: رقم واحد بس وثقته عالية يتكتب؛ أكتر من رقم → اقتراح */
+    out.sug = {};
+    if (nos.length === 1 && bestConf >= 80) out.docNos = [nos[0]];
+    else if (nos.length) out.sug.docNos = nos.join(" / ");
 
     var tv = norm(labelValue(txt, "نوع الاذن") || txt).replace(/صرف خارجي/g, "");
-    out.type = /مشتراه|مشتري|مشتريات/.test(tv) ? "إضافة مشتراه" : (/اضاف/.test(tv) ? "إضافة" : (/صرف/.test(tv) ? "صرف" : ""));
-    out.project = labelValue(txt, "المشروع");
-    out.supplier = labelValue(txt, "المورد");
-    out.store = labelValue(txt, "المخزن");
-    out.order = labelValue(txt, "امر التوريد");
-    out.car = labelValue(txt, "رقم السياره") || labelValue(txt, "رقم السيار");
-    out.notes = labelValue(txt, "ملاحظات");
+    var ty = /مشتراه|مشتري|مشتريات/.test(tv) ? "إضافة مشتراه" : (/اضاف/.test(tv) ? "إضافة" : (/صرف/.test(tv) ? "صرف" : ""));
+    if (ty === "إضافة مشتراه") out.type = ty; else if (ty) out.sug.type = ty;
+    /* الحقول العربية بتتقرا ضعيف — اقتراح بس، والخانة بتفضل فاضية لحد ما تتأكد */
+    var pj = labelValue(txt, "المشروع"); if (pj) out.sug.project = pj;
+    var sp = labelValue(txt, "المورد"); if (sp) out.sug.supplier = sp;
+    var st = labelValue(txt, "المخزن"); if (st) out.sug.store = st;
+    var od = labelValue(txt, "امر التوريد"); if (od) out.sug.order = od;
+    var cr = labelValue(txt, "رقم السياره") || labelValue(txt, "رقم السيار"); if (cr) out.sug.car = cr;
+    var nt = labelValue(txt, "ملاحظات"); if (nt) out.sug.notes = nt;
+
+    /* قراءة بالمساحة (label → المربع اللي على شماله) بتغلب النص المبعثر */
+    try {
+      var bw = byWords(window.__PMLINES || []);
+      ["project", "supplier", "store", "order", "car", "notes"].forEach(function (k) {
+        if (!out.sug[k] && bw[k] && bw[k].length >= 2) out.sug[k] = bw[k];
+      });
+      if (bw.type && !out.type) out.sug.type = /مشتراه|مشتري/.test(norm(bw.type)) ? "إضافة مشتراه" : (bw.type.length >= 3 ? bw.type : out.sug.type);
+      if (bw.dateISO) { var dd = /([\d٠-٩]{1,2})[\-\/]([ء-ي]{3,})[\-\/]([\d٠-٩]{2,4})/.exec(norm(bw.dateISO).replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })); if (dd) out.sug.dateWord = bw.dateISO; }
+    } catch (e) {}
 
     var t2 = norm(txt).replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); });
     var mm = /(\d{1,2})\s*[-\/\.]\s*([ء-ي]{3,})\s*[-\/\.]\s*(\d{2,4})/.exec(t2);
@@ -15901,7 +15986,7 @@ document.addEventListener("click", function (e) {
         var yy = Number(mm[3]); if (yy < 100) yy += 2000;
         out.monthWord = Object.keys(MONTHS).filter(function (k) { return MONTHS[k] === mon; })[0];
         if (Number(mm[1]) >= 1 && Number(mm[1]) <= 31 && yy >= 2000 && yy <= 2100) {
-          out.dateISO = yy + "-" + M.pad2(mon) + "-" + M.pad2(Number(mm[1]));
+          out.sug.dateISO = yy + "-" + M.pad2(mon) + "-" + M.pad2(Number(mm[1]));
         }
       }
     }
@@ -15910,14 +15995,37 @@ document.addEventListener("click", function (e) {
 
   async function readPermit(im0) {
     var t0 = Date.now();
-    var any = M.detectAny(im0);
-    if (!any) throw Object.assign(new Error("مقدرتش ألاقي جدول السطور في الصورة."), { code: "notable" });
+    /* صور الموبايل الكبيرة (١٢ ميجا بكسل) بتتقل في الكشف والقراءة — بنصغرها لـ ٢٠٠٠ بكسل */
+    var work = im0;
+    var mw = im0.naturalWidth || im0.width, mh = im0.naturalHeight || im0.height;
+    if (Math.max(mw, mh) > 2000) {
+      var sc = 2000 / Math.max(mw, mh);
+      var c0 = document.createElement("canvas");
+      c0.width = Math.round(mw * sc); c0.height = Math.round(mh * sc);
+      var x0 = c0.getContext("2d");
+      x0.imageSmoothingQuality = "high";
+      x0.drawImage(im0, 0, 0, c0.width, c0.height);
+      work = c0;
+      try { P.url = c0.toDataURL("image/jpeg", 0.86); P.w = c0.width; P.h = c0.height; } catch (e) {}
+    }
+    var any = M.detectAny(work);
+    var w = await getWorker();
+    if (!any) {
+      /* مفيش جدول: بنقرا الصفحة كلها ونستخرج رأس الإذن بالعناوين، والسطور تتكتب بإيد */
+      P.busy = "بنقرا الصفحة كلها…"; M.paint();
+      var gh = { w: work.width || work.naturalWidth, h: work.height || work.naturalHeight, band: [0, 0] };
+      var hh = await headerFromRect(w, work, [0, 0, gh.w, gh.h], { w: gh.w, band: [gh.h, gh.h] });
+      return {
+        header: hh, lines: M.manualRead ? M.manualRead(6).lines : [],
+        meta: { how: "text", cols: [], rows: 0, dur: Date.now() - t0, w: gh.w, h: gh.h, rot: 0 },
+        warn: "مقدرتش أحدد جدول السطور في الصورة، فقريت رأس الإذن من النص وسيبت السطور فاضية — كمّلها بإيدك."
+      };
+    }
     var im = any.canvas, g = any.grid;
     P.rot = any.rot;
     if (any.rot) {
       try { P.url = im.toDataURL("image/jpeg", 0.86); P.w = im.width; P.h = im.height; } catch (e) {}
     }
-    var w = await getWorker();
     P.busy = "بنحدد الأعمدة…"; M.paint();
     var map = await mapColumns(w, im, g);
     P.busy = "بنقرا رأس الإذن…"; M.paint();
@@ -15953,10 +16061,10 @@ document.addEventListener("click", function (e) {
     }
     var gotCells = 0;
     lines.forEach(function (l) { if (String(l.code || "").replace(/\D/g, "") || String(l.qty || "").replace(/\D/g, "")) gotCells++; });
-    if (!gotCells) throw Object.assign(new Error("الصورة مافيهاش بيانات اتقرأت"), { code: "notable" });
     return {
       header: header, lines: lines,
-      meta: { how: map.how, cols: map.cols.map(function (c) { return c.key; }), rows: g.rows.length, dur: Date.now() - t0, w: g.w, h: g.h, rot: any.rot }
+      meta: { how: map.how, cols: map.cols.map(function (c) { return c.key; }), rows: g.rows.length, dur: Date.now() - t0, w: g.w, h: g.h, rot: any.rot },
+      warn: gotCells ? "" : "الجدول اتلقى لكن مفيش سطر اتقرأ منه — راجع الصورة أو اكتب السطور بإيدك."
     };
   }
   M.getWorker = getWorker; M.readPermit = readPermit; M.cropCell = cropCell; M.norm = norm; M.clean = clean;
@@ -16013,6 +16121,8 @@ document.addEventListener("click", function (e) {
       ".pm-in.green{border-color:var(--ok)!important;background:#f3fbf6!important}",
       ".pm-in.yellow{border-color:var(--warn)!important;background:#fffaf1!important}",
       ".pm-in.gray{border-color:var(--bd)!important;background:var(--stat)!important}",
+      ".pm-sug{display:inline-block;margin-top:4px;font:inherit;font-size:11px;color:var(--mut);background:var(--sec);border:1px dashed var(--bd);border-radius:20px;padding:2px 9px;cursor:pointer}",
+      ".pm-sug:hover{color:var(--link);border-color:var(--link)}",
       ".pm-legend{display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;font-size:11.5px;color:var(--mut)}",
       ".pm-legend .lg{display:inline-flex;align-items:center;gap:5px}",
       ".pm-legend .lg:before{content:'';width:10px;height:10px;border-radius:3px;border:1px solid var(--bd);display:inline-block}",
@@ -16032,9 +16142,6 @@ document.addEventListener("click", function (e) {
       ".pm-rep-h{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}",
       ".pm-sign{display:flex;gap:16px;flex-wrap:wrap;margin-top:18px;font-size:12.5px}",
       ".pm-sign span{flex:1;min-width:180px;border-top:1px dotted var(--bd);padding-top:6px}",
-      "@media print{body *{visibility:hidden!important}#pm-report,#pm-report *{visibility:visible!important}" +
-        "#pm-report{position:absolute;inset:0;width:100%;padding:0;margin:0}" +
-        ".pm-noprint{display:none!important}body{background:#fff}}"
     ].join("");
     document.head.appendChild(s);
   }
@@ -16068,9 +16175,20 @@ document.addEventListener("click", function (e) {
     return h;
   }
 
-  function field(id, label, val, ph, attrs, state) {
+  function sugOf(key) {
+    var s = ((P.read && P.read.header && P.read.header.sug) || {})[key];
+    if (!s) return "";
+    if (key === "dateISO") { try { return fmtDate(s); } catch (e) { return s; } }
+    return s;
+  }
+  var KEYMAP = { "pm-docs": "docNos", "pm-date": "dateISO", "pm-store": "store", "pm-proj": "project", "pm-sup": "supplier", "pm-ord": "order", "pm-car": "car", "pm-notes": "notes" };
+
+  function field(id, label, val, ph, attrs, state, key) {
+    var s = key ? sugOf(key) : "";
     return '<div><label class="pm-lab" for="' + id + '">' + e2(label) + "</label>" +
-      '<input id="' + id + '" class="pm-in ' + (state || "") + '" ' + (attrs || "") + ' value="' + e2(val) + '" placeholder="' + e2(ph || "") + '"></div>';
+      '<input id="' + id + '" class="pm-in ' + (state || "") + '" ' + (attrs || "") + ' value="' + e2(val) + '" placeholder="' + e2(s && !val ? "يمكن: " + s : (ph || "")) + '">' +
+      (s && !val ? '<button type="button" class="pm-sug" data-sugkey="' + id + '">يمكن: ' + e2(s) + "</button>" : "") +
+      "</div>";
   }
 
   /* حالة الخانة: أخضر = مقروء بثقة أو أكدتها بنفسك · أصفر = محتاج تأكيد · رمادي = فاضية */
@@ -16098,18 +16216,20 @@ document.addEventListener("click", function (e) {
       '<div class="mut" style="margin-top:6px">راجع الأرقام جنب الصورة. أسماء الأصناف والوحدات بتيجي من الدفتر بالكود — مش من الصورة. مفيش فحص قبل ما تدوس «افحص الإذن».</div>' +
       (P.read.warn ? '<div class="hsr-warn" style="margin-top:8px">' + e2(P.read.warn) + "</div>" : "") +
       '<div class="pm-f" style="margin-top:10px">' +
-        field("pm-docs", "رقم الإذن", docs, "رقم واحد", "", stH("docNos")) +
+        field("pm-docs", "رقم الإذن", docs, "رقم واحد", "", stH("docNos"), "docNos") +
         '<div><label class="pm-lab" for="pm-type">نوع الإذن</label><select id="pm-type" class="pm-in ' + (h.type ? (h.src && h.src.type === "user" ? "green" : "yellow") : "gray") + '">' +
           (h.type ? "" : '<option value="" selected>— اختار النوع —</option>') +
           ["إضافة مشتراه", "إضافة", "صرف", "تحويل", "مرتجع"].map(function (t) { return '<option' + (t === h.type ? " selected" : "") + ">" + t + "</option>"; }).join("") +
-        "</select></div>" +
-        field("pm-date", "التاريخ", h.dateISO ? fmtDate(h.dateISO) : "", "يوم/شهر/سنة", 'data-iso="' + e2(h.dateISO || "") + '"', stH("dateISO")) +
-        field("pm-store", "المخزن", h.store, "اسم المخزن", "", stH("store")) +
-        field("pm-proj", "المشروع / الموقع", h.project, "المشروع", "", stH("project")) +
-        field("pm-sup", "المورد", h.supplier, "المورد", "", stH("supplier")) +
-        field("pm-ord", "أمر التوريد", h.order, "رقم أمر التوريد", "", stH("order")) +
-        field("pm-car", "رقم السيارة", h.car, "رقم السيارة", "", stH("car")) +
-        field("pm-notes", "ملاحظات", h.notes, "ملاحظات", "", stH("notes")) +
+        "</select>" +
+        (sugOf("type") && !h.type ? '<button type="button" class="pm-sug" data-sugsel="pm-type">يمكن: ' + e2(sugOf("type")) + "</button>" : "") +
+        "</div>" +
+        field("pm-date", "التاريخ", h.dateISO ? fmtDate(h.dateISO) : "", "يوم/شهر/سنة", 'data-iso="' + e2(h.dateISO || "") + '"', stH("dateISO"), "dateISO") +
+        field("pm-store", "المخزن", h.store, "اسم المخزن", "", stH("store"), "store") +
+        field("pm-proj", "المشروع / الموقع", h.project, "المشروع", "", stH("project"), "project") +
+        field("pm-sup", "المورد", h.supplier, "المورد", "", stH("supplier"), "supplier") +
+        field("pm-ord", "أمر التوريد", h.order, "رقم أمر التوريد", "", stH("order"), "order") +
+        field("pm-car", "رقم السيارة", h.car, "رقم السيارة", "", stH("car"), "car") +
+        field("pm-notes", "ملاحظات", h.notes, "ملاحظات", "", stH("notes"), "notes") +
       "</div>" +
       '<div class="pm-legend"><span class="lg green">مقروء بثقة</span><span class="lg yellow">محتاج تأكيد</span><span class="lg gray">فاضية — اكتبها</span></div>' +
       "</div>";
@@ -16165,9 +16285,20 @@ document.addEventListener("click", function (e) {
 
   async function pickFile(file) {
     P.err = ""; P.report = null; P.read = null; P.stage = "read"; P.busy = "بنجهز الصورة…"; P.rot = 0;
+    var nm = String(file.name || "").toLowerCase();
+    if (/\.(heic|heif|tif|tiff)$/.test(nm) || (file.type && !/^image\//.test(file.type))) {
+      P.err = "الصيغة دي مش مدعومة في المتصفح (HEIC من الآيفون مثلًا). حوّلها JPG/PNG أو اعمل سكرين شوت — أو ارفع PDF لو السيستم بيطلّعه.";
+      P.stage = "pick"; paint();
+      return;
+    }
     try {
       var o = await M.loadFile(file);
       P.img = o.img; P.url = o.url; P.fname = file.name; P.w = o.img.naturalWidth; P.h = o.img.naturalHeight;
+      if (Math.min(P.w, P.h) < 300) {
+        P.err = "الصورة صغيرة جدًا (" + P.w + "×" + P.h + ") — صوّرها أوضح أو أكبر.";
+        P.stage = "pick"; paint();
+        return;
+      }
       paint();
       var t0 = Date.now();
       var r = await M.readPermit(P.img);
@@ -16181,7 +16312,7 @@ document.addEventListener("click", function (e) {
         P.read = M.manualRead(8);
         P.read.warn = noOcr
           ? "محرك القراءة مش محمّل على الجهاز ده (ملفات مجلد ocr ناقصة). اكتب السطور بإيدك تحت — الفحص هيشتغل زي ما هو."
-          : "مقدرتش ألاقي جدول السطور في الصورة (صورة مصوّرة بإيد أو بزاوية). اكتب السطور بإيدك تحت — الفحص هيشتغل زي ما هو.";
+          : "القراءة ما رجعتش بيانات من الصورة. اكتب السطور بإيدك تحت — الفحص هيشتغل زي ما هو.";
         P.stage = "confirm"; P.busy = "";
         paint();
         return;
@@ -16275,6 +16406,34 @@ document.addEventListener("click", function (e) {
         P.read.header.src.type = "user";
         ty.className = "pm-in green";
       };
+      /* اقتراح: دوسة واحدة تحط القيمة في الخانة وتعتبر تأكيد */
+      document.querySelectorAll("[data-sugkey]").forEach(function (b) {
+        b.onclick = function () {
+          var id = b.getAttribute("data-sugkey"), key = KEYMAP[id];
+          var el = document.getElementById(id);
+          var s = sugOf(key);
+          if (!el || !s) return;
+          el.value = s;
+          el.className = "pm-in green";
+          P.read.header[key] = key === "docNos" ? s.split(/[\/,،;]+/).map(function (x) { return x.replace(/\D/g, ""); }).filter(Boolean) : (key === "dateISO" ? (parseDateInput(s) || "") : s);
+          P.read.header.src = P.read.header.src || {};
+          P.read.header.src[key] = "user";
+          b.remove();
+        };
+      });
+      document.querySelectorAll("[data-sugsel]").forEach(function (b) {
+        b.onclick = function () {
+          var sel = document.getElementById(b.getAttribute("data-sugsel"));
+          var v = sugOf("type");
+          if (!sel || !v) return;
+          sel.value = v;
+          sel.className = "pm-in green";
+          P.read.header.type = v;
+          P.read.header.src = P.read.header.src || {};
+          P.read.header.src.type = "user";
+          b.remove();
+        };
+      });
       document.querySelectorAll("[data-lf]").forEach(function (el) {
         el.oninput = function () {
           var i = Number(el.getAttribute("data-li")), k = el.getAttribute("data-lf");
@@ -16397,26 +16556,27 @@ document.addEventListener("click", function (e) {
     var isIn = /إضافة|اضافه/.test(h.type || "");
     var srcH = h.src || {};
     function userSet(k) { return srcH[k] === "user"; }
-    function needRead(label) {
-      add("unread", "", label, "—", "اكتبها من الصورة", "الخانة مش متقرأة من الصورة — محتاجة تأكيد، ومفيش حكم عليها");
+    function needRead(label, key) {
+      var sg = (h.sug || {})[key] || "";
+      add("unread", "", label, "—", sg ? "يمكن: " + (key === "dateISO" ? fmtDate(sg) : sg) : "اكتبها من الصورة", "الخانة مش متقرأة من الصورة — محتاجة تأكيد، ومفيش حكم عليها");
     }
     function emptyOrUnread(key, label, why) {
       if (userSet(key)) add("err", "", label, "—", "اكتب " + label, why);
-      else needRead(label);
+      else needRead(label, key);
     }
 
     /* ---------- رأس الإذن ---------- */
-    if (!docs.length) needRead("رقم الإذن");
+    if (!docs.length) needRead("رقم الإذن", "docNos");
     else if (docs.length > 1) add(userSet("docNos") ? "err" : "conf", "", "رقم الإذن", docs.join(" / "), "رقم واحد بس — الرقم الرسمي", "الإذن فيه أكتر من رقم، والمرجع لازم يبقى واحد");
 
-    if (!iso) needRead("التاريخ");
+    if (!iso) needRead("التاريخ", "dateISO");
     else {
       if (iso > isoToday()) add(userSet("dateISO") ? "err" : "conf", "", "التاريخ", fmtDate(iso), "تاريخ النهارده أو قبله", "تاريخ في المستقبل");
       var lk = locksFor(loc, iso);
       if (lk.length) add(userSet("dateISO") ? "err" : "conf", "", "التاريخ", fmtDate(iso), "الفترة مقفولة — مفيش إضافة بأثر رجعي", "الفترة دي معتمدة ومقفولة (" + (lk[0].loc || "كل المواقع") + ")");
     }
 
-    if (!h.type) add("conf", "", "نوع الإذن", "—", "اختار النوع", "نوع الإذن مش مقروء من الصورة — محتاج تأكيد");
+    if (!h.type) add("conf", "", "نوع الإذن", (h.sug && h.sug.type) ? ("يمكن: " + h.sug.type) : "—", "اختار النوع", "نوع الإذن مش مقروء من الصورة — محتاج تأكيد");
     if (!loc) emptyOrUnread("store", "المخزن", "بدون مخزن مفيش رصيد ولا موقع للحركة");
     if (!h.project) emptyOrUnread("project", "المشروع", "المشروع إلزامي في إذن الإضافة");
     if (!h.supplier) emptyOrUnread("supplier", "المورد", "إذن إضافة مشتراه لازم مورد");
@@ -16428,8 +16588,8 @@ document.addEventListener("click", function (e) {
     var seenCode = {};
     lines.forEach(function (l, i) {
       var n = i + 1;
-      /* سطر فاضي بالكامل (زي السطور الزيادة في الإدخال اليدوي) — مش خطأ، بيتجاهل */
-      if (!l.code && !l.qty && !l.price && !l.total) return;
+      /* سطر فاضي بالكامل (زي السطور الزيادة أو سطر فاضي في الإذن) — مش خطأ، بيتجاهل */
+      if (!l.code && M.toNum(l.qty) === 0 && M.toNum(l.price) === 0 && M.toNum(l.total) === 0) return;
       var q = M.toNum(l.qty), pr = M.toNum(l.price), tt = M.toNum(l.total);
       var bk = bookAt(loc, l.code);
       /* ثقة الخانة: green = مقروءة بثقة أو أكدها بنفسه · yellow = قراءة ضعيفة */
@@ -16726,9 +16886,78 @@ document.addEventListener("click", function (e) {
     csvOut(name);
   }
 
+  /* ===== طباعة: بنبني #printarea (ابن مباشر لـ body) عشان قاعدة الطباعة العامة في التطبيق تشتغل ===== */
+  function printHTML() {
+    var R = P.report, h = R.header, L = R.lines, N = R.notes;
+    var order = { err: 0, conf: 1, unread: 2, note: 3 };
+    var sn = N.slice().sort(function (a, b) {
+      if (order[a.sev] !== order[b.sev]) return order[a.sev] - order[b.sev];
+      return (a.line || 0) - (b.line || 0);
+    });
+    var mrow = function (a, b) {
+      return '<tr><td style="background:#f2f2f2;font-weight:700;width:22%">' + e2(a) + '</td><td style="width:28%">' + e2(b || "—") + "</td>";
+    };
+    var meta = '<table style="margin-bottom:2mm"><tbody>' +
+      mrow("رقم الإذن", R.docNo) + '<td style="background:#f2f2f2;font-weight:700;width:22%">نوع الإذن</td><td>' + e2(h.type || "—") + "</td></tr>" +
+      mrow("التاريخ", h.dateISO ? fmtDate(h.dateISO) : "—") + '<td style="background:#f2f2f2;font-weight:700">المخزن</td><td>' + e2(h.store || "—") + "</td></tr>" +
+      mrow("المشروع / الموقع", h.project) + '<td style="background:#f2f2f2;font-weight:700">المورد</td><td>' + e2(h.supplier || "—") + "</td></tr>" +
+      mrow("أمر التوريد", h.order) + '<td style="background:#f2f2f2;font-weight:700">رقم السيارة</td><td>' + e2(h.car || "—") + "</td></tr>" +
+      "</tbody></table>";
+
+    var lrows = L.map(function (l, i) {
+      var bk = M.bookAt(h.store, l.code);
+      var st = statusOf(N, i + 1);
+      return "<tr><td style=\"text-align:center\">" + (i + 1) + "</td><td>" + e2(l.code || "—") + "</td><td>" + e2(bk ? bk.name : (l.name || "—")) + "</td><td>" + e2(l.unit || "—") + "</td>" +
+        '<td style="text-align:left">' + M.qtyFmt(M.toNum(l.qty)) + '</td><td style="text-align:left">' + M.money(M.toNum(l.price)) + '</td><td style="text-align:left">' + M.money(M.toNum(l.total)) + "</td><td>" +
+        (st ? SEV[st].ar : "سليم") + "</td></tr>";
+    }).join("");
+
+    var nrows = sn.map(function (x) {
+      return "<tr><td>" + SEV[x.sev].ar + "</td><td style=\"text-align:center\">" + (x.line || "—") + "</td><td>" + e2(x.field) + "</td><td>" + e2(x.img || "—") + "</td><td>" + e2(x.fix || "—") + "</td></tr>";
+    }).join("");
+
+    return '<div class="ph"><div class="pht">' +
+      '<div class="ph1">شركة الشروق للهندسة والتجارة والمقاولات</div>' +
+      '<div class="ph2">فحص إذن — تقرير فحص</div>' +
+      '<div class="ph3">قسم المخازن — مراجعة إذن مقابل دفتر الأصناف' + (R.drawAll ? " وسحبة السيستم" : "") + "</div></div></div>" +
+      '<div style="font-size:9pt;margin-bottom:2mm">وقت الفحص: <b>' + e2(R.at) + "</b> · المراجع: <b>" + e2((window.REV && REV.reviewer && REV.reviewer()) || "—") + "</b> · الملف: " + e2(R.fname || "—") + "</div>" +
+      meta +
+      '<div style="font-size:9.5pt;font-weight:700;margin:2mm 0 1mm">سطور الإذن (' + L.length + ')</div>' +
+      '<table><colgroup><col style="width:6%"><col style="width:13%"><col style="width:33%"><col style="width:10%"><col style="width:12%"><col style="width:10%"><col style="width:11%"><col style="width:15%"></colgroup>' +
+      '<thead><tr style="background:#0f3d5e;color:#fff"><td style="text-align:center">#</td><td>الكود</td><td>اسم الصنف</td><td>الوحدة</td><td>الكمية</td><td>السعر</td><td>الإجمالي</td><td>الحالة</td></tr></thead><tbody>' + lrows + "</tbody></table>" +
+      '<div style="font-size:9.5pt;font-weight:700;margin:3mm 0 1mm">الملاحظات (' + N.length + ')</div>' +
+      (N.length
+        ? '<table><colgroup><col style="width:18%"><col style="width:8%"><col style="width:18%"><col style="width:26%"><col style="width:30%"></colgroup>' +
+          '<thead><tr style="background:#0f3d5e;color:#fff"><td>التصنيف</td><td style="text-align:center">السطر</td><td>الخانة</td><td>القيمة في الصورة</td><td>الصح المفروض</td></tr></thead><tbody>' + nrows + "</tbody></table>"
+        : '<div style="font-size:9.5pt">مفيش ملاحظات.</div>') +
+      '<div style="font-size:8pt;color:#444;margin-top:2mm">جودة القراءة: ' + e2(M.accuracyText()) + " من الصورة · طريقة تحديد الأعمدة: " + (R.meta.how === "labels" ? "من عناوين الأعمدة" : "قالب إذن الشغل") + " · محرك القراءة: tesseract محلي.</div>" +
+      '<div style="display:flex;justify-content:space-between;gap:8mm;margin-top:8mm;font-size:9.5pt">' +
+      "<div style=\"flex:1;border-top:1px solid #444;padding-top:1mm;text-align:center\">أمين المخزن</div>" +
+      "<div style=\"flex:1;border-top:1px solid #444;padding-top:1mm;text-align:center\">المراجع</div>" +
+      "<div style=\"flex:1;border-top:1px solid #444;padding-top:1mm;text-align:center\">مدير المخازن</div></div>";
+  }
+  M.printHTML = printHTML;
+
+  M.doPrint = function () {
+    var pa = document.getElementById("printarea");
+    if (!pa) {
+      pa = document.createElement("div");
+      pa.id = "printarea";
+      document.body.appendChild(pa);
+    }
+    pa.innerHTML = printHTML();
+    var cleanup = function () {
+      try { pa.innerHTML = ""; } catch (e) {}
+      try { window.removeEventListener("afterprint", cleanup); } catch (e) {}
+    };
+    try { window.addEventListener("afterprint", cleanup); } catch (e) {}
+    setTimeout(function () { try { window.print(); } catch (e) { say("الطباعة مش متاحة"); } }, 80);
+    return true;
+  };
+
   M.wireReport = function () {
-    var p = document.getElementById("pm-print"); if (p) p.onclick = function () { window.print(); };
-    var q = document.getElementById("pm-pdf"); if (q) q.onclick = function () { say("اختار «حفظ كـ PDF» من نافذة الطباعة"); setTimeout(function () { window.print(); }, 300); };
+    var p = document.getElementById("pm-print"); if (p) p.onclick = function () { M.doPrint(); };
+    var q = document.getElementById("pm-pdf"); if (q) q.onclick = function () { say("اختار «حفظ كـ PDF» من نافذة الطباعة"); setTimeout(function () { M.doPrint(); }, 250); };
     var x = document.getElementById("pm-xls"); if (x) x.onclick = function () { try { saveXls(); } catch (e) { say("التصدير فشل: " + (e && e.message ? e.message : "")); } };
     var b = document.getElementById("pm-back"); if (b) b.onclick = function () { P.stage = "confirm"; M.paint(); };
     var n = document.getElementById("pm-new2"); if (n) n.onclick = function () { M.resetPermit(); M.paint(); };
