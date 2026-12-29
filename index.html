@@ -486,7 +486,7 @@ const esc = (s) =>
       ],
   );
 const KEY = "shorouk_inventory_v1";
-const APP_VER = "v48.81-rev-prod";
+const APP_VER = "v48.82-rev-prod";
 const SAFE = /[?&]safe=1/.test(location.search),
   NOSW = SAFE || /[?&]sw=off/.test(location.search);
 let S = {
@@ -9243,6 +9243,7 @@ function shell(body, stPre) {
       '<div class="hsr-hd1"><b>حصر وتحليل</b>' + (HASR_PROD ? "" : '<span class="hsr-ver">build · ' + HVER + '</span>') + '</div>' +
       '<div class="hsr-pills">' +
         pill("dash", "لوحة الحصر", H.view === "dash") +
+        pill("permit", "فحص إذن", H.view === "permit") +
         pill("query", "استعلام عن الحركات", H.view === "query") +
         pill("bal", "الأرصدة", H.view === "bal") +
         pill("allbal", "رصيد صنف في كل المواقع", H.view === "allbal") +
@@ -12855,6 +12856,7 @@ function hasrView() {
   if (!H.ready) body = '<div class="card"><div class="mut">بنفتح مخزن الحصر...</div></div>';
   else if (H.busy) body = '<div class="card"><div class="hsr-busy">' + esc2(H.busy) + "</div></div>";
   else if (H.view === "dash") body = viewDash();
+  else if (H.view === "permit") body = (window.__HSRPERMIT ? window.__HSRPERMIT() : viewDash());
   else if (H.view === "bal") body = viewBal();
   else if (H.view === "allbal") body = viewAllBal();
   else if (H.view === "err") body = viewErr();
@@ -12911,6 +12913,7 @@ function bind() {
   });
   var mbtn = $("#hsr-more-btn");
   if (mbtn) mbtn.onclick = function () { H.moreOpen = !H.moreOpen; hasrView(); };
+  if (H.view === "permit" && window.__HSRPERMITWIRE) { try { window.__HSRPERMITWIRE(); } catch (e) {} }
   var exr = $("#hsr-raw");
   if (exr) exr.onclick = function () { try { exportRaw(); } catch (e) { say("التصدير فشل: " + (e && e.message ? e.message : "")); } };
   var ex = $("#hsr-exp");
@@ -15502,6 +15505,1242 @@ document.addEventListener("click", function (e) {
   var tab = t.getAttribute && t.getAttribute("data-dctab");
   if (tab) { decState().tab = tab; decRefresh(); }
 }, true);
+
+/* ===== فحص إذن — الموديول ===== */
+/* =========================================================================
+   فحص إذن — قراءة صورة إذن من الجهاز (OCR محلي) وفحصها
+   - يقرا الأرقام من الصورة (رقم الإذن · الكود · الكمية · السعر · الإجمالي)
+   - أسماء الأصناف والوحدات الرسمية بتتجاب من دفتر الأصناف بالكود
+   - شاشة تأكيد إلزامية قبل الفحص
+   - محرك الفحص بيبني على recheckMove / errMeta / S.items / H.moves
+   - تقرير: رأس الإذن · جدول السطور · ملاحظات مصنّفة · طباعة/PDF/Excel
+   ========================================================================= */
+(function () {
+  "use strict";
+  var M = window.__PM = window.__PM || {};
+
+  var P = {
+    img: null, url: "", fname: "", w: 0, h: 0,
+    stage: "pick",            /* pick | read | confirm | report */
+    busy: "", prog: 0, err: "", dur: 0,
+    read: null,               /* نتيجة القراءة (قابلة للتعديل) */
+    report: null,             /* نتيجة الفحص */
+    layout: null,             /* شبكة الجدول المكتشفة */
+    log: []                   /* سجل القراءة للشفافية */
+  };
+
+  function $(id) { return document.getElementById(id); }
+  function e2(v) { return esc2(v == null ? "" : String(v)); }
+  function pad2(n) { n = Number(n) || 0; return (n < 10 ? "0" : "") + n; }
+  function ar2en(s) {
+    return String(s == null ? "" : s)
+      .replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
+      .replace(/[\u06F0-\u06F9]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); });
+  }
+  function toNum(v) {
+    var t = ar2en(v).replace(/[^\d.\-]/g, "");
+    if (!t || t === "-" || t === ".") return 0;
+    var n = Number(t);
+    return isFinite(n) ? n : 0;
+  }
+  function money(n) {
+    var v = Math.round((Number(n) || 0) * 100) / 100;
+    return v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function qtyFmt(n) {
+    var v = Number(n) || 0;
+    return (Math.round(v * 1000) / 1000).toLocaleString("en-US", { maximumFractionDigits: 3 });
+  }
+  function nowStamp() {
+    var d = new Date();
+    return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()) + " " +
+      pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+  }
+
+  /* ---------------- 1) تحميل الصورة وتحليل شبكة الجدول ---------------- */
+  function loadFile(file) {
+    return new Promise(function (res, rej) {
+      var u = URL.createObjectURL(file);
+      var im = new Image();
+      im.onload = function () { res({ img: im, url: u }); };
+      im.onerror = function () { rej(new Error("الصورة مش مقروءة")); };
+      im.src = u;
+    });
+  }
+
+  function lumArray(im) {
+    var w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
+    var cv = document.createElement("canvas");
+    cv.width = w; cv.height = h;
+    var cx = cv.getContext("2d", { willReadFrequently: true });
+    cx.drawImage(im, 0, 0, w, h);
+    var d = cx.getImageData(0, 0, w, h).data;
+    var lum = new Uint8Array(w * h);
+    for (var i = 0, p = 0; i < lum.length; i++, p += 4) {
+      lum[i] = (d[p] * 299 + d[p + 1] * 587 + d[p + 2] * 114) / 1000 | 0;
+    }
+    return { w: w, h: h, lum: lum };
+  }
+
+  /* كشف شبكة الجدول: شريط الرأس المصمت + خطوط الفواصل الأفقية والرأسية */
+  function detectGrid(im) {
+    var L = lumArray(im), w = L.w, h = L.h, lum = L.lum, i, x, y;
+    var hist = new Uint32Array(256);
+    for (i = 0; i < lum.length; i++) hist[lum[i]]++;
+    var bg = 0;
+    for (i = 0; i < 256; i++) if (hist[i] > hist[bg]) bg = i;
+
+    var rowF = new Float32Array(h), colF = new Float32Array(w);
+    for (y = 0; y < h; y++) {
+      var c = 0;
+      for (x = 0; x < w; x++) {
+        if (Math.abs(lum[y * w + x] - bg) > 45) { c++; colF[x]++; }
+      }
+      rowF[y] = c / w;
+    }
+
+    /* أشرطة مصمتة (رأس الجدول) */
+    var bands = [], st = -1;
+    for (y = 0; y < h; y++) {
+      if (rowF[y] > 0.85) { if (st < 0) st = y; }
+      else if (st >= 0) { if (y - st >= 12) bands.push([st, y - 1]); st = -1; }
+    }
+    if (st >= 0 && h - st >= 12) bands.push([st, h - 1]);
+    var band = null;
+    for (i = bands.length - 1; i >= 0; i--) {
+      if (bands[i][1] < h * 0.95 && bands[i][1] - bands[i][0] < h * 0.5) { band = bands[i]; break; }
+    }
+    /* مفيش شريط ملوّن (إذن مطبوع أبيض/أسود أو صورة موبايل) — بندور على خطوط الجدول نفسها */
+    if (!band) {
+      var ln = [];
+      var run0 = null;
+      for (y = 0; y < h; y++) {
+        if (rowF[y] > 0.42) { if (!run0) run0 = [y, y]; else run0[1] = y; }
+        else if (run0) { ln.push(Math.round((run0[0] + run0[1]) / 2)); run0 = null; }
+      }
+      if (run0) ln.push(Math.round((run0[0] + run0[1]) / 2));
+      if (ln.length >= 4) { band = [Math.max(0, ln[0] - 2), ln[0]]; }
+      else return null;
+    }
+
+    /* خطوط أفقية تحت الرأس */
+    var seps = [], run = null;
+    for (y = band[1] + 2; y < h; y++) {
+      if (rowF[y] > 0.5) { if (!run) run = [y, y]; else run[1] = y; }
+      else if (run) { seps.push(Math.round((run[0] + run[1]) / 2)); run = null; }
+    }
+    if (run) seps.push(Math.round((run[0] + run[1]) / 2));
+    if (seps.length < 2) return null;
+
+    /* صفوف بين الفواصل */
+    var rows = [];
+    if (seps[0] - band[1] > 14) rows.push([band[1] + 3, seps[0] - 2]);
+    for (i = 0; i < seps.length - 1; i++) {
+      var a = seps[i] + 2, b = seps[i + 1] - 2;
+      if (b - a >= 8) rows.push([a, b]);
+    }
+    if (!rows.length) return null;
+
+    /* خطوط رأسية داخل جسم الجدول */
+    var top = seps[0], bot = seps[seps.length - 1];
+    var cf = new Float32Array(w);
+    for (x = 0; x < w; x++) {
+      var cc = 0;
+      for (y = top; y <= bot; y++) if (Math.abs(lum[y * w + x] - bg) > 45) cc++;
+      cf[x] = cc / Math.max(1, bot - top);
+    }
+    var xs = [], r2 = null;
+    for (x = 0; x < w; x++) {
+      if (cf[x] > 0.6) { if (!r2) r2 = [x, x]; else r2[1] = x; }
+      else if (r2) { xs.push(Math.round((r2[0] + r2[1]) / 2)); r2 = null; }
+    }
+    if (r2) xs.push(Math.round((r2[0] + r2[1]) / 2));
+
+    var bounds = [0];
+    xs.forEach(function (v) { if (v > 4 && v < w - 4) bounds.push(v); });
+    bounds.push(w);
+    var cols = [];
+    for (i = 0; i < bounds.length - 1; i++) {
+      var x0 = bounds[i] + 2, x1 = bounds[i + 1] - 2;
+      if (x1 - x0 >= 30) cols.push([x0, x1]);
+    }
+    if (cols.length < 4) return null;
+
+    return { w: w, h: h, bg: bg, band: band, rows: rows, cols: cols, lum: lum };
+  }
+
+  /* نسبة الحبر داخل مستطيل — بنستخدمها نتأكد إن الخانة فيها كتابة قبل ما نقراها */
+  function inkRatio(L, x0, y0, x1, y1) {
+    var w = L.w, lum = L.lum, bg = L.bg, n = 0, k = 0;
+    for (var y = y0; y < y1; y++) {
+      for (var x = x0; x < x1; x++) {
+        n++;
+        if (Math.abs(lum[y * w + x] - bg) > 45) k++;
+      }
+    }
+    return n ? k / n : 0;
+  }
+
+  /* تدوير الصورة لcanvas — عشان صور الموبايل اللي بتتصور بالعرض */
+  function rotateCanvas(im, deg) {
+    var w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
+    var cv = document.createElement("canvas");
+    if (deg === 90 || deg === 270) { cv.width = h; cv.height = w; }
+    else { cv.width = w; cv.height = h; }
+    var cx = cv.getContext("2d");
+    cx.translate(cv.width / 2, cv.height / 2);
+    cx.rotate((deg * Math.PI) / 180);
+    cx.drawImage(im, -w / 2, -h / 2);
+    return cv;
+  }
+
+  /* بنجرّب ٤ اتجاهات وبنختار اللي فيه جدول أوضح */
+  function detectAny(im) {
+    var best = null;
+    [0, 90, 270, 180].forEach(function (deg) {
+      var cv = deg ? rotateCanvas(im, deg) : im;
+      var g = null;
+      try { g = detectGrid(cv); } catch (e) { g = null; }
+      if (!g) return;
+      if (g.rows.length < 4 || g.cols.length < 5) return;   /* مش جدول حقيقي — خطوط المكتب أو حدود الورقة */
+      var score = g.rows.length * g.cols.length;
+      if (!best || score > best.score) best = { grid: g, rot: deg, canvas: cv, score: score };
+    });
+    return best;
+  }
+
+  M.rotateCanvas = rotateCanvas; M.detectAny = detectAny;
+  M.P = P; M.detectGrid = detectGrid; M.lumArray = lumArray; M.inkRatio = inkRatio;
+  M.loadFile = loadFile; M.ar2en = ar2en; M.toNum = toNum; M.money = money;
+  M.qtyFmt = qtyFmt; M.nowStamp = nowStamp; M.e2 = e2; M.$ = $; M.pad2 = pad2;
+})();
+
+/* =========================================================================
+   2) محرك القراءة: tesseract.js محلي + قراءة خانة خانة
+   ========================================================================= */
+(function () {
+  "use strict";
+  var M = window.__PM = window.__PM || {};
+  var P = M.P;
+
+  var wp = null;
+  function getWorker() {
+    if (wp) return wp;
+    wp = new Promise(function (res, rej) {
+      if (!window.Tesseract) { rej(new Error("مكتبة القراءة مش محمّلة (ocr/tesseract.min.js)")); return; }
+      Tesseract.createWorker("ara+eng", 1, {
+        workerPath: "ocr/worker.min.js",
+        corePath: "ocr",
+        langPath: "ocr",
+        gzip: false,
+        logger: function (m) {
+          if (m && m.status === "recognizing text") {
+            P.sub = Math.round((m.progress || 0) * 100);
+            var el = document.getElementById("pm-prog");
+            if (el) el.style.width = Math.max(4, P.sub) + "%";
+          }
+        }
+      }).then(function (w) { res(w); }, function (e) { rej(e); });
+    });
+    return wp;
+  }
+
+  function setMode(w, mode, psm) {
+    return w.setParameters({
+      tessedit_char_whitelist: mode === "num" ? "0123456789." : "",
+      tessedit_pageseg_mode: psm || "7"
+    });
+  }
+
+  function cropCell(im, rect, opt) {
+    opt = opt || {};
+    var pad = opt.pad == null ? 2 : opt.pad;
+    var x0 = Math.max(0, rect[0] + pad), y0 = Math.max(0, rect[1] + pad);
+    var x1 = Math.min(im.naturalWidth || im.width, rect[2] - pad), y1 = Math.min(im.naturalHeight || im.height, rect[3] - pad);
+    var cw = Math.max(1, x1 - x0), ch = Math.max(1, y1 - y0);
+    var k = Math.max(2, Math.min(8, Math.round(44 / ch)));
+    var cv = document.createElement("canvas");
+    cv.width = (cw + 20) * k; cv.height = (ch + 20) * k;
+    var cx = cv.getContext("2d");
+    cx.fillStyle = "#fff"; cx.fillRect(0, 0, cv.width, cv.height);
+    cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = "high";
+    cx.drawImage(im, x0, y0, cw, ch, 10 * k, 10 * k, cw * k, ch * k);
+    if (opt.autoPolarity) {
+      var d = cx.getImageData(0, 0, cv.width, cv.height), a = d.data, sum = 0;
+      for (var i = 0; i < a.length; i += 4) sum += (a[i] * 299 + a[i + 1] * 587 + a[i + 2] * 114) / 1000;
+      var mean = sum / (a.length / 4);
+      if (mean < 140) {
+        for (i = 0; i < a.length; i += 4) { a[i] = 255 - a[i]; a[i + 1] = 255 - a[i + 1]; a[i + 2] = 255 - a[i + 2]; }
+        cx.putImageData(d, 0, 0);
+      }
+    }
+    return cv;
+  }
+
+  function clean(s) {
+    return String(s == null ? "" : s).replace(/[\r\n]+/g, " ").replace(/\s{2,}/g, " ").trim();
+  }
+
+  function norm(s) {
+    return String(s == null ? "" : s)
+      .replace(/[\u064B-\u0652\u0640]/g, "")
+      .replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه")
+      .replace(/[^\u0621-\u064Aa-zA-Z0-9]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  var TEMPLATE = ["ok", "note", "ord", "date", "qid", "mslha", "total", "price", "qty", "cat", "unit", "name", "code"];
+  var LABELS = [
+    ["code", /كود/], ["name", /اسم/], ["unit", /وحده/], ["cat", /تصنيف|مصلحه/],
+    ["qty", /كميه/], ["price", /سعر/], ["total", /اجمال/], ["date", /تاريخ/],
+    ["note", /ملاحظ/], ["ok", /مطابق/], ["ord", /توريد/], ["qid", /قيد/]
+  ];
+
+  async function mapColumns(w, im, g) {
+    var out = [], i, hit = 0;
+    await setMode(w, "ara");
+    for (i = 0; i < g.cols.length; i++) {
+      var c = g.cols[i], rect = [c[0], g.band[0] + 2, c[1], g.band[1] - 2];
+      var key = "", label = "";
+      if (M.inkRatio(g, rect[0], rect[1], rect[2], rect[3]) > 0.02) {
+        try {
+          var r = await w.recognize(cropCell(im, rect, { pad: 1, autoPolarity: true }));
+          label = clean(r && r.data ? r.data.text : "");
+          var n = norm(label);
+          for (var j = 0; j < LABELS.length; j++) {
+            if (LABELS[j][1].test(n)) { key = LABELS[j][0]; break; }
+          }
+        } catch (e) {}
+      }
+      if (key) hit++;
+      out.push({ x0: c[0], x1: c[1], key: key, label: label });
+    }
+    var how = "labels";
+    if (hit < 5) {
+      how = "template";
+      if (out.length === TEMPLATE.length) {
+        out.forEach(function (o, k) { o.key = TEMPLATE[k]; });
+      } else if (out.length > TEMPLATE.length) {
+        var start = out.length - TEMPLATE.length;
+        out.forEach(function (o, k) { o.key = k >= start ? TEMPLATE[k - start] : ""; });
+      } else {
+        how = "unknown";
+      }
+    }
+    var seen = {};
+    out.forEach(function (o) { if (o.key) { if (seen[o.key]) o.key = ""; else seen[o.key] = 1; } });
+    return { cols: out, how: how };
+  }
+
+  var MONTHS = { "يناير": 1, "فبراير": 2, "مارس": 3, "ابريل": 4, "مايو": 5, "يونيو": 6, "يوليو": 7, "اغسطس": 8, "سبتمبر": 9, "اكتوبر": 10, "نوفمبر": 11, "ديسمبر": 12 };
+  var ANCHORS = ["رقم الاذن", "نوع الاذن", "المشروع", "المخزن", "المورد", "التاريخ", "الشهر", "رقم السياره", "رقم السيار", "امر التوريد", "السائق", "الساقق", "صرف خارجي", "ملاحظات", "جديد"];
+
+  function labelValue(text, label) {
+    var t = norm(text);
+    var at = t.indexOf(label);
+    if (at < 0) return "";
+    var rest = t.slice(at + label.length);
+    var cut = rest.length;
+    for (var i = 0; i < ANCHORS.length; i++) {
+      var p = rest.indexOf(ANCHORS[i]);
+      if (p >= 0 && p < cut) cut = p;
+    }
+    var v = rest.slice(0, cut).replace(/^[^ء-يa-zA-Z0-9]+/, "").trim();
+    return v.length >= 2 ? v : "";
+  }
+
+  async function readHeader(w, im, g) {
+    var rect = [0, 0, g.w, Math.max(10, g.band[0] - 2)];
+    var out = { docNos: [], type: "", project: "", supplier: "", store: "", dateISO: "", monthWord: "", notes: "", order: "", car: "", raw: "",
+      src: { docNos: "ocr", type: "ocr", project: "ocr", supplier: "ocr", store: "ocr", dateISO: "ocr", order: "ocr", car: "ocr", notes: "ocr" } };
+    if (rect[3] < 20) return out;
+    await setMode(w, "ara", "6");
+    var txt = "";
+    try { var r1 = await w.recognize(cropCell(im, rect, { pad: 0 })); txt = clean(r1 && r1.data ? r1.data.text : ""); } catch (e) {}
+    out.raw = txt;
+    await setMode(w, "num", "6");
+    var dg = "";
+    try { var r2 = await w.recognize(cropCell(im, rect, { pad: 0 })); dg = clean(r2 && r2.data ? r2.data.text : ""); } catch (e) {}
+
+    var nos = [], seen = {};
+    (function () {
+      var ln = (r2 && r2.data && r2.data.lines) || [];
+      ln.forEach(function (x) {
+        var bb = x.bbox || {};
+        if (bb.x0 == null) return;
+        if (bb.y0 > g.band[0] * 0.5) return;
+        if (bb.x0 < g.w * 0.45) return;
+        var t = clean(x.text).replace(/[^\d]/g, "");
+        if (t.length >= 4 && t.length <= 8 && !seen[t]) { seen[t] = 1; nos.push(t); }
+      });
+    })();
+    if (!nos.length) {
+      (dg + " " + txt).replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
+        .replace(/\d{4,}/g, function (m) { if (!seen[m]) { seen[m] = 1; nos.push(m); } return m; });
+    }
+    nos = nos.filter(function (n) { return !/^(19|20)\d\d$/.test(n); });
+    out.docNos = nos.slice(0, 4);
+
+    var tv = norm(labelValue(txt, "نوع الاذن") || txt).replace(/صرف خارجي/g, "");
+    out.type = /مشتراه|مشتري|مشتريات/.test(tv) ? "إضافة مشتراه" : (/اضاف/.test(tv) ? "إضافة" : (/صرف/.test(tv) ? "صرف" : ""));
+    out.project = labelValue(txt, "المشروع");
+    out.supplier = labelValue(txt, "المورد");
+    out.store = labelValue(txt, "المخزن");
+    out.order = labelValue(txt, "امر التوريد");
+    out.car = labelValue(txt, "رقم السياره") || labelValue(txt, "رقم السيار");
+    out.notes = labelValue(txt, "ملاحظات");
+
+    var t2 = norm(txt).replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); });
+    var mm = /(\d{1,2})\s*[-\/\.]\s*([ء-ي]{3,})\s*[-\/\.]\s*(\d{2,4})/.exec(t2);
+    if (mm) {
+      var mon = null, wd = mm[2];
+      Object.keys(MONTHS).forEach(function (k) { if (!mon && norm(wd).indexOf(norm(k).slice(0, 3)) === 0) mon = MONTHS[k]; });
+      if (!mon) Object.keys(MONTHS).forEach(function (k) { if (!mon && norm(wd).indexOf(norm(k)) >= 0) mon = MONTHS[k]; });
+      if (mon) {
+        var yy = Number(mm[3]); if (yy < 100) yy += 2000;
+        out.monthWord = Object.keys(MONTHS).filter(function (k) { return MONTHS[k] === mon; })[0];
+        if (Number(mm[1]) >= 1 && Number(mm[1]) <= 31 && yy >= 2000 && yy <= 2100) {
+          out.dateISO = yy + "-" + M.pad2(mon) + "-" + M.pad2(Number(mm[1]));
+        }
+      }
+    }
+    return out;
+  }
+
+  async function readPermit(im0) {
+    var t0 = Date.now();
+    var any = M.detectAny(im0);
+    if (!any) throw Object.assign(new Error("مقدرتش ألاقي جدول السطور في الصورة."), { code: "notable" });
+    var im = any.canvas, g = any.grid;
+    P.rot = any.rot;
+    if (any.rot) {
+      try { P.url = im.toDataURL("image/jpeg", 0.86); P.w = im.width; P.h = im.height; } catch (e) {}
+    }
+    var w = await getWorker();
+    P.busy = "بنحدد الأعمدة…"; M.paint();
+    var map = await mapColumns(w, im, g);
+    P.busy = "بنقرا رأس الإذن…"; M.paint();
+    var header = await readHeader(w, im, g);
+
+    var lines = [], total = g.rows.length;
+    for (var ri = 0; ri < g.rows.length; ri++) {
+      var row = g.rows[ri], line = { n: ri + 1, code: "", name: "", unit: "", cat: "", qty: "", price: "", total: "", ok: false, c: {}, u: {} };
+      for (var ci = 0; ci < map.cols.length; ci++) {
+        var col = map.cols[ci];
+        if (!col.key) continue;
+        var rect = [col.x0, row[0], col.x1, row[1]];
+        var ink = M.inkRatio(g, rect[0], rect[1], rect[2], rect[3]);
+        if (col.key === "ok") { line.ok = ink > 0.04; continue; }
+        if (ink < 0.015) continue;
+        if (["code", "qty", "price", "total", "name", "unit", "cat"].indexOf(col.key) < 0) continue;
+        var mode = ["code", "qty", "price", "total"].indexOf(col.key) >= 0 ? "num" : "ara";
+        await setMode(w, mode);
+        try {
+          var r = await w.recognize(cropCell(im, rect, { pad: 2 }));
+          var v = clean(r && r.data ? r.data.text : "");
+          if (mode === "num") {
+            v = v.replace(/[^\d.\-]/g, "");
+            if (col.key === "code") v = v.replace(/\D/g, "");
+          }
+          line[col.key] = v;
+          line.c[col.key] = Math.round((r && r.data && r.data.confidence) || 0);
+        } catch (e) {}
+      }
+      P.busy = "بنقرا السطور… " + (ri + 1) + " من " + total;
+      M.paint();
+      lines.push(line);
+    }
+    var gotCells = 0;
+    lines.forEach(function (l) { if (String(l.code || "").replace(/\D/g, "") || String(l.qty || "").replace(/\D/g, "")) gotCells++; });
+    if (!gotCells) throw Object.assign(new Error("الصورة مافيهاش بيانات اتقرأت"), { code: "notable" });
+    return {
+      header: header, lines: lines,
+      meta: { how: map.how, cols: map.cols.map(function (c) { return c.key; }), rows: g.rows.length, dur: Date.now() - t0, w: g.w, h: g.h, rot: any.rot }
+    };
+  }
+  M.getWorker = getWorker; M.readPermit = readPermit; M.cropCell = cropCell; M.norm = norm; M.clean = clean;
+})();
+
+/* =========================================================================
+   3) الشاشة: اختيار صورة → قراءة → تأكيد
+   ========================================================================= */
+(function () {
+  "use strict";
+  var M = window.__PM = window.__PM || {};
+  var P = M.P;
+  var e2 = M.e2;
+
+  function paint() {
+    var st = document.getElementById("pm-status");
+    try { window.__PMLOG = (window.__PMLOG || "") + "[" + P.stage + "]"; } catch (e) {}
+    if (st && P.stage === "read") { st.textContent = P.busy || "بنقرا الصورة…"; return; }
+    try {
+      if (typeof hasrView === "function") hasrView();
+    } catch (e) {
+      window.__PMERR = (e && e.message ? e.message : String(e)) + " | " + (e && e.stack ? String(e.stack).slice(0, 300) : "");
+    }
+  }
+  M.paint = paint;
+
+  function css() {
+    if (document.getElementById("pm-css")) return;
+    var s = document.createElement("style");
+    s.id = "pm-css";
+    s.textContent = [
+      ".pm-wrap{display:grid;grid-template-columns:minmax(0,1fr) 460px;gap:12px;align-items:start}",
+      "@media(max-width:900px){.pm-wrap{grid-template-columns:1fr}}",
+      ".pm-side{position:sticky;top:8px}",
+      ".pm-img{border:1px solid var(--bd);border-radius:10px;overflow:auto;background:#f4f4f0;max-height:70vh}",
+      ".pm-img img{display:block;width:100%;height:auto}",
+      ".pm-drop{border:2px dashed var(--bd);border-radius:14px;padding:22px 14px;text-align:center;background:var(--stat);margin-top:10px}",
+      ".pm-drop.over{border-color:var(--link);background:#eaf5fb}",
+      ".pm-drop b{display:block;font-size:15px;margin-bottom:6px;color:var(--pri)}",
+      ".pm-drop .m{font-size:12px;color:var(--mut);line-height:1.7}",
+      ".pm-file{display:inline-block;margin-top:10px}",
+      ".pm-file input{display:none}",
+      ".pm-lab{display:block;font-size:11.5px;color:var(--mut);margin-bottom:3px}",
+      ".pm-f{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}",
+      "@media(max-width:700px){.pm-f{grid-template-columns:repeat(2,minmax(0,1fr))}}",
+      ".pm-f input,.pm-f select{width:100%;font-family:inherit;font-size:13px;padding:7px 8px;border:1px solid var(--bd);border-radius:8px;background:var(--card);color:var(--tx)}",
+      ".pm-f input:focus,.pm-f select:focus{outline:2px solid var(--link);outline-offset:0}",
+      ".pm-t{width:100%;border-collapse:collapse;font-size:12px}",
+      ".pm-t th,.pm-t td{border-bottom:1px solid var(--bd);padding:4px 5px;text-align:right;vertical-align:middle}",
+      ".pm-t th{background:var(--th);font-size:11px;white-space:nowrap;position:sticky;top:0}",
+      ".pm-t input{width:100%;font-family:inherit;font-size:12px;padding:4px 5px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--tx);text-align:center;font-variant-numeric:tabular-nums}",
+      ".pm-t input:hover{border-color:var(--bd)}",
+      ".pm-t input:focus{border-color:var(--link);background:var(--card);outline:none}",
+      ".pm-in.green{border-color:var(--ok)!important;background:#f3fbf6!important}",
+      ".pm-in.yellow{border-color:var(--warn)!important;background:#fffaf1!important}",
+      ".pm-in.gray{border-color:var(--bd)!important;background:var(--stat)!important}",
+      ".pm-legend{display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;font-size:11.5px;color:var(--mut)}",
+      ".pm-legend .lg{display:inline-flex;align-items:center;gap:5px}",
+      ".pm-legend .lg:before{content:'';width:10px;height:10px;border-radius:3px;border:1px solid var(--bd);display:inline-block}",
+      ".pm-legend .green:before{background:#f3fbf6;border-color:var(--ok)}",
+      ".pm-legend .yellow:before{background:#fffaf1;border-color:var(--warn)}",
+      ".pm-legend .gray:before{background:var(--stat)}",
+      ".pm-t td.nm{font-size:11.5px;color:var(--mut);white-space:nowrap;max-width:150px;overflow:hidden;text-overflow:ellipsis}",
+      ".pm-prog{height:8px;border-radius:6px;background:var(--sec);overflow:hidden;margin-top:8px}",
+      ".pm-prog i{display:block;height:100%;width:4%;background:var(--link);transition:width .2s}",
+      ".pm-busy{font-size:12.5px;color:var(--mut);margin-top:6px}",
+      ".pm-chip{display:inline-block;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:700;border:1px solid}",
+      ".pm-chip.err{background:var(--badbg);color:var(--bad);border-color:var(--bad)}",
+      ".pm-chip.conf{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}",
+      ".pm-chip.note{background:var(--sec);color:var(--mut);border-color:var(--bd)}",
+      ".pm-chip.unread{background:#eef1f5;color:#4a5563;border-color:#c3cad4}",
+      ".pm-meta{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--mut);margin-top:8px}",
+      ".pm-rep-h{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}",
+      ".pm-sign{display:flex;gap:16px;flex-wrap:wrap;margin-top:18px;font-size:12.5px}",
+      ".pm-sign span{flex:1;min-width:180px;border-top:1px dotted var(--bd);padding-top:6px}",
+      "@media print{body *{visibility:hidden!important}#pm-report,#pm-report *{visibility:visible!important}" +
+        "#pm-report{position:absolute;inset:0;width:100%;padding:0;margin:0}" +
+        ".pm-noprint{display:none!important}body{background:#fff}}"
+    ].join("");
+    document.head.appendChild(s);
+  }
+  M.css = css;
+
+  function bookName(code) {
+    if (!code) return null;
+    var it = null;
+    try {
+      for (var i = 0; i < S.items.length; i++) {
+        var x = S.items[i];
+        if (x && !x.del && hnorm(x.code) === hnorm(code)) { it = x; break; }
+      }
+    } catch (e) {}
+    return it;
+  }
+  M.bookName = bookName;
+
+  function pickHTML() {
+    var h = '<div class="card"><div class="hrow"><h2>فحص إذن</h2><span class="tag t-none">صورة من الجهاز · قراءة محلية</span></div>' +
+      '<div class="mut" style="margin-top:6px">اختار صورة الإذن (سكرين شوت من سيستم الأذون). التطبيق بيقرا الأرقام من الصورة، وبيجيب أسماء الأصناف ووحداتها الرسمية من دفتر الأصناف بالكود، وبعدها بيفحص الإذن سطر سطر.</div>' +
+      '<div class="pm-drop" id="pm-drop">' +
+        '<b>الصق الصورة هنا (Ctrl+V) أو اسحبها، أو اختار ملف</b>' +
+        '<div class="m">سكرين شوت من سيستم الأذون (Snipping Tool أو PrtSc) يتلزق على طول · JPG أو PNG · سكرين شوت كامل (رأس الإذن + جدول السطور) · الصورة بتتقري على الجهاز نفسه، مفيش رفع لأي سيرفر</div>' +
+        '<label class="b pm-file"><input type="file" id="pm-file" accept="image/*"> اختيار صورة من الجهاز</label>' +
+      '</div>' +
+      (P.err ? '<div class="hsr-warn" style="margin-top:10px">' + e2(P.err) + "</div>" : "") +
+      (P.stage === "read" ? '<div class="pm-prog"><i id="pm-prog"></i></div><div class="pm-busy" id="pm-status">' + e2(P.busy || "بنقرا الصورة…") + "</div>" : "") +
+      '<div class="hsr-note" style="margin-top:10px">القراءة مش مضمونة ١٠٠٪ — عشان كده مفيش فحص قبل شاشة التأكيد. أي خانة غلط تعدّلها بإيدك قبل الفحص.</div>' +
+      "</div>";
+    return h;
+  }
+
+  function field(id, label, val, ph, attrs, state) {
+    return '<div><label class="pm-lab" for="' + id + '">' + e2(label) + "</label>" +
+      '<input id="' + id + '" class="pm-in ' + (state || "") + '" ' + (attrs || "") + ' value="' + e2(val) + '" placeholder="' + e2(ph || "") + '"></div>';
+  }
+
+  /* حالة الخانة: أخضر = مقروء بثقة أو أكدتها بنفسك · أصفر = محتاج تأكيد · رمادي = فاضية */
+  function stH(key) {
+    var h = P.read.header, v = h[key];
+    if (key === "docNos") v = (h.docNos || []).filter(Boolean).join(" / ");
+    if (!v) return "gray";
+    if (h.src && h.src[key] === "user") return "green";
+    return key === "docNos" ? "green" : "yellow";
+  }
+  function stL(l, k) {
+    if (l.u && l.u[k]) return "green";
+    if (!l[k]) return "gray";
+    var c = (l.c && l.c[k]) || 0;
+    return c >= 70 ? "green" : "yellow";
+  }
+  M.stH = stH; M.stL = stL;
+
+  function confirmHTML() {
+    var r = P.read, h = r.header, L = r.lines;
+    var docs = (h.docNos || []).join(" / ");
+    var bookOk = !bookEmpty();
+    var head = '<div class="card"><div class="hrow"><h2>تأكيد اللي اتقرا</h2>' +
+      '<span class="tag t-none">' + e2(P.fname || "صورة الإذن") + '</span></div>' +
+      '<div class="mut" style="margin-top:6px">راجع الأرقام جنب الصورة. أسماء الأصناف والوحدات بتيجي من الدفتر بالكود — مش من الصورة. مفيش فحص قبل ما تدوس «افحص الإذن».</div>' +
+      (P.read.warn ? '<div class="hsr-warn" style="margin-top:8px">' + e2(P.read.warn) + "</div>" : "") +
+      '<div class="pm-f" style="margin-top:10px">' +
+        field("pm-docs", "رقم الإذن", docs, "رقم واحد", "", stH("docNos")) +
+        '<div><label class="pm-lab" for="pm-type">نوع الإذن</label><select id="pm-type" class="pm-in ' + (h.type ? (h.src && h.src.type === "user" ? "green" : "yellow") : "gray") + '">' +
+          (h.type ? "" : '<option value="" selected>— اختار النوع —</option>') +
+          ["إضافة مشتراه", "إضافة", "صرف", "تحويل", "مرتجع"].map(function (t) { return '<option' + (t === h.type ? " selected" : "") + ">" + t + "</option>"; }).join("") +
+        "</select></div>" +
+        field("pm-date", "التاريخ", h.dateISO ? fmtDate(h.dateISO) : "", "يوم/شهر/سنة", 'data-iso="' + e2(h.dateISO || "") + '"', stH("dateISO")) +
+        field("pm-store", "المخزن", h.store, "اسم المخزن", "", stH("store")) +
+        field("pm-proj", "المشروع / الموقع", h.project, "المشروع", "", stH("project")) +
+        field("pm-sup", "المورد", h.supplier, "المورد", "", stH("supplier")) +
+        field("pm-ord", "أمر التوريد", h.order, "رقم أمر التوريد", "", stH("order")) +
+        field("pm-car", "رقم السيارة", h.car, "رقم السيارة", "", stH("car")) +
+        field("pm-notes", "ملاحظات", h.notes, "ملاحظات", "", stH("notes")) +
+      "</div>" +
+      '<div class="pm-legend"><span class="lg green">مقروء بثقة</span><span class="lg yellow">محتاج تأكيد</span><span class="lg gray">فاضية — اكتبها</span></div>' +
+      "</div>";
+
+    var rows = L.map(function (l, i) {
+      var bk = bookName(l.code);
+      var nm = bk ? bk.name : "— مش في الدفتر —";
+      var un = bk ? (bk.unit || "") : "";
+      return '<tr data-li="' + i + '">' +
+        "<td>" + (i + 1) + "</td>" +
+        '<td><input class="pm-in ' + stL(l, "code") + '" data-lf="code" data-li="' + i + '" value="' + e2(l.code) + '"></td>' +
+        '<td class="nm" title="' + e2(nm) + '">' + e2(nm) + "</td>" +
+        '<td><input class="pm-in ' + stL(l, "unit") + '" data-lf="unit" data-li="' + i + '" value="' + e2(l.unit) + '"></td>' +
+        '<td class="nm">' + e2(un) + "</td>" +
+        '<td><input class="pm-in ' + stL(l, "qty") + '" data-lf="qty" data-li="' + i + '" value="' + e2(l.qty) + '" dir="ltr"></td>' +
+        '<td><input class="pm-in ' + stL(l, "price") + '" data-lf="price" data-li="' + i + '" value="' + e2(l.price) + '" dir="ltr"></td>' +
+        '<td><input class="pm-in ' + stL(l, "total") + '" data-lf="total" data-li="' + i + '" value="' + e2(l.total) + '" dir="ltr"></td>' +
+        '<td style="text-align:center">' + (l.ok ? "☑" : "☐") + "</td></tr>";
+    }).join("");
+
+    var table = '<div class="card"><div class="hsr-qh"><b>سطور الإذن (' + L.length + ')</b>' +
+      '<span class="mut">القيمة اللي في الصورة — عدّلها لو غلط</span></div>' +
+      (bookOk ? "" : '<div class="hsr-warn" style="margin-top:8px">دفتر الأصناف مش متحمّل على الجهاز ده — مش هقدر أطابق الأكواد والأسماء والوحدات.</div>') +
+      '<div class="hsr-tw" style="margin-top:8px"><table class="pm-t"><thead><tr>' +
+      "<th>#</th><th>الكود</th><th>الاسم في الدفتر</th><th>الوحدة (صورة)</th><th>وحدة الدفتر</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th><th>مطابق</th>" +
+      "</tr></thead><tbody>" + rows + "</tbody></table></div>" +
+      '<div class="pm-meta"><span>طريقة تحديد الأعمدة: ' + (r.meta.how === "labels" ? "من عناوين الأعمدة" : "قالب إذن الشغل (١٣ عمود)") + "</span>" +
+      "<span>وقت القراءة: " + (Math.round((P.dur || r.meta.dur) / 100) / 10) + " ثانية</span>" +
+      "<span>دقة الأرقام: " + (M.accuracyText ? M.accuracyText() : "—") + "</span></div>" +
+      '<div class="row" style="margin-top:10px">' +
+        '<button class="b" id="pm-go">افحص الإذن</button>' +
+        '<button class="b sec" id="pm-again">اقرا الصورة تاني</button>' +
+        '<button class="b sec" id="pm-new">صورة تانية</button>' +
+      "</div></div>";
+
+    var side = '<div class="pm-side"><div class="card"><div class="hsr-qh"><b>صورة الإذن</b><span class="mut">' + e2(P.w + "×" + P.h) + "</span></div>" +
+      '<div class="pm-img"><a href="' + e2(P.url) + '" target="_blank" rel="noopener"><img id="pm-img" src="' + e2(P.url) + '" alt="صورة الإذن"></a></div>' +
+      '<div class="hsr-note">دوس على الصورة تفتحها بالحجم الكامل. الصورة دي هي اللي اتقرت — لو حاجة فيها مش واضحة، عدّلها في الخانات على اليمين.</div></div></div>';
+
+    return head + '<div class="pm-wrap" style="margin-top:10px"><div>' + table + "</div>" + side + "</div>";
+  }
+
+  M.viewPermit = function () {
+    M.css();
+    try {
+      if (P.stage === "report" && P.report) return M.reportHTML();
+      if (P.stage === "confirm" && P.read) return confirmHTML();
+      return pickHTML();
+    } catch (e) {
+      return '<div class="card"><div class="hsr-warn">خطأ في الشاشة: ' + e2(e && e.message ? e.message : e) + "</div></div>";
+    }
+  };
+
+  async function pickFile(file) {
+    P.err = ""; P.report = null; P.read = null; P.stage = "read"; P.busy = "بنجهز الصورة…"; P.rot = 0;
+    try {
+      var o = await M.loadFile(file);
+      P.img = o.img; P.url = o.url; P.fname = file.name; P.w = o.img.naturalWidth; P.h = o.img.naturalHeight;
+      paint();
+      var t0 = Date.now();
+      var r = await M.readPermit(P.img);
+      P.dur = Date.now() - t0;
+      P.read = r; P.stage = "confirm"; P.busy = "";
+      paint();
+    } catch (e) {
+      var noOcr = e && (/tesseract/i.test(String(e.message || "")) || /Tesseract/i.test(String(e.message || "")));
+      if ((e && e.code === "notable") || noOcr) {
+        /* مفيش جدول اتقرأ أو محرك القراءة نفسه مش محمّل — مش بنسد الشاشة: تأكيد فاضي يتكتب بإيد */
+        P.read = M.manualRead(8);
+        P.read.warn = noOcr
+          ? "محرك القراءة مش محمّل على الجهاز ده (ملفات مجلد ocr ناقصة). اكتب السطور بإيدك تحت — الفحص هيشتغل زي ما هو."
+          : "مقدرتش ألاقي جدول السطور في الصورة (صورة مصوّرة بإيد أو بزاوية). اكتب السطور بإيدك تحت — الفحص هيشتغل زي ما هو.";
+        P.stage = "confirm"; P.busy = "";
+        paint();
+        return;
+      }
+      P.err = (e && e.message) ? e.message : "القراءة فشلت"; P.stage = "pick"; P.busy = "";
+      paint();
+    }
+  }
+  M.pickFile = pickFile;
+
+  /* قراءة يدوية: سطور فاضية يكتبها المستخدم بنفسه */
+  M.manualRead = function (n) {
+    var lines = [];
+    for (var i = 0; i < n; i++) lines.push({ n: i + 1, code: "", name: "", unit: "", cat: "", qty: "", price: "", total: "", ok: false, c: {}, u: {} });
+    return {
+      header: { docNos: [], type: "", project: "", supplier: "", store: "", dateISO: "", monthWord: "", notes: "", order: "", car: "", raw: "", src: {} },
+      lines: lines,
+      meta: { how: "manual", cols: [], rows: n, dur: 0, rot: P.rot || 0 },
+      warn: ""
+    };
+  };
+
+  M.wirePermit = function () {
+    /* لصق من الحافظة (Ctrl+V) — شغال طول ما إحنا في شاشة «فحص إذن» */
+    if (!window.__PMPASTE) {
+      window.__PMPASTE = 1;
+      document.addEventListener("paste", function (e) {
+        try {
+          if (typeof H === "undefined" || H.view !== "permit") return;
+          var items = (e.clipboardData && e.clipboardData.items) || [];
+          for (var i = 0; i < items.length; i++) {
+            if (items[i].type && items[i].type.indexOf("image") === 0) {
+              var f = items[i].getAsFile();
+              if (f) { e.preventDefault(); pickFile(f); return; }
+            }
+          }
+        } catch (err) {}
+      });
+    }
+    /* سحب وإفلات — على الشاشة كلها أو على المربع */
+    var zone = document.getElementById("hsr-body");
+    if (zone && !zone.__pmDrop) {
+      zone.__pmDrop = 1;
+      var over = function (e) { e.preventDefault(); var d = document.getElementById("pm-drop"); if (d) d.classList.add("over"); };
+      var leave = function (e) { e.preventDefault(); var d = document.getElementById("pm-drop"); if (d) d.classList.remove("over"); };
+      zone.addEventListener("dragover", over);
+      zone.addEventListener("dragenter", over);
+      zone.addEventListener("dragleave", leave);
+      zone.addEventListener("drop", function (e) {
+        e.preventDefault();
+        var d = document.getElementById("pm-drop"); if (d) d.classList.remove("over");
+        if (typeof H === "undefined" || H.view !== "permit") return;
+        var dt = e.dataTransfer;
+        var f = dt && dt.files && dt.files[0];
+        if (!f) return;
+        if (!/^image\//.test(f.type || "")) { say("الملف لازم يكون صورة (JPG/PNG)"); return; }
+        pickFile(f);
+      });
+    }
+    var f = document.getElementById("pm-file");
+    if (f) f.onchange = function () {
+      var file = f.files && f.files[0];
+      if (!file) return;
+      pickFile(file);
+    };
+    var bindField = function (id, key, parse) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      el.oninput = function () {
+        P.read.header[key] = parse ? parse(el.value) : el.value;
+        P.read.header.src = P.read.header.src || {};
+        P.read.header.src[key] = "user";
+        el.className = "pm-in " + stH(key);
+      };
+    };
+    if (P.stage === "confirm" && P.read) {
+      bindField("pm-docs", "docNos", function (v) {
+        return String(v || "").split(/[\/,،;]+/).map(function (s) { return s.replace(/\D/g, ""); }).filter(Boolean);
+      });
+      bindField("pm-date", "dateISO", function (v) { var d = parseDateInput(v); return d || ""; });
+      bindField("pm-store", "store");
+      bindField("pm-proj", "project");
+      bindField("pm-sup", "supplier");
+      bindField("pm-ord", "order");
+      bindField("pm-car", "car");
+      bindField("pm-notes", "notes");
+      var ty = document.getElementById("pm-type");
+      if (ty) ty.onchange = function () {
+        P.read.header.type = ty.value;
+        P.read.header.src = P.read.header.src || {};
+        P.read.header.src.type = "user";
+        ty.className = "pm-in green";
+      };
+      document.querySelectorAll("[data-lf]").forEach(function (el) {
+        el.oninput = function () {
+          var i = Number(el.getAttribute("data-li")), k = el.getAttribute("data-lf");
+          var ln = P.read.lines[i];
+          if (ln) { ln[k] = el.value; ln.u = ln.u || {}; ln.u[k] = 1; }
+          el.className = "pm-in green";
+          if (k === "code") {
+            var bk = bookName(el.value);
+            var tr = el.closest("tr");
+            if (tr) {
+              var cells = tr.querySelectorAll("td.nm");
+              if (cells[0]) cells[0].textContent = bk ? bk.name : "— مش في الدفتر —";
+              if (cells[1]) cells[1].textContent = bk ? (bk.unit || "") : "";
+            }
+          }
+        };
+      });
+      var go = document.getElementById("pm-go");
+      if (go) go.onclick = function () { M.runAudit(); };
+      var ag = document.getElementById("pm-again");
+      if (ag) ag.onclick = function () { if (P.img) { P.stage = "read"; P.busy = "بنعيد القراءة…"; paint(); M.readPermit(P.img).then(function (r) { P.read = r; P.stage = "confirm"; paint(); }, function (e) { P.err = e.message; P.stage = "confirm"; paint(); }); } };
+      var nw = document.getElementById("pm-new");
+      if (nw) nw.onclick = function () { P.stage = "pick"; P.read = null; P.report = null; paint(); };
+    }
+  };
+
+  M.resetPermit = function () { P.stage = "pick"; P.read = null; P.report = null; P.err = ""; };
+})();
+
+/* =========================================================================
+   4) محرك الفحص — بيبني على recheckMove / errMeta / S.items / H.moves
+   ========================================================================= */
+(function () {
+  "use strict";
+  var M = window.__PM = window.__PM || {};
+  var P = M.P;
+
+  function sim(a, b) {
+    a = M.norm(a); b = M.norm(b);
+    if (!a || !b) return 0;
+    if (a === b) return 1;
+    var A = a.split(" "), B = b.split(" "), hit = 0;
+    A.forEach(function (w) { if (w.length > 1 && B.indexOf(w) >= 0) hit++; });
+    var base = hit / Math.max(A.length, B.length);
+    /* تشابه حرفي بسيط للحروف العربية */
+    var s = 0, i = 0, j = 0;
+    while (i < a.length && j < b.length) {
+      if (a[i] === b[j]) { s++; i++; j++; }
+      else if (a.length > b.length) i++;
+      else j++;
+    }
+    return Math.max(base, s / Math.max(a.length, b.length));
+  }
+
+  function allBook() {
+    var out = [];
+    try { (S.items || []).forEach(function (x) { if (x && !x.del && x.code) out.push(x); }); } catch (e) {}
+    return out;
+  }
+
+  function bookAt(loc, code) {
+    if (!code) return null;
+    try { if (loc && !bookEmpty()) { var b = bookGet(loc, code); if (b) return b; } } catch (e) {}
+    var hit = null;
+    allBook().forEach(function (x) { if (!hit && hnorm(x.code) === hnorm(code)) hit = x; });
+    return hit;
+  }
+  M.bookAt = bookAt;
+
+  /* كود مش في الدفتر بس قريب من كود موجود (فرق رقم واحد) — نقترحه بدل ما نقول «مش موجود» */
+  function suggestCode(code) {
+    var c = hnorm(code).replace(/\s/g, "");
+    if (!c) return null;
+    var best = null, bestD = 9, tie = 0;
+    allBook().forEach(function (x) {
+      var b = hnorm(x.code).replace(/\s/g, "");
+      if (b.length !== c.length) return;
+      var d = 0;
+      for (var i = 0; i < c.length; i++) { if (c[i] !== b[i]) d++; }
+      if (d < bestD) { bestD = d; best = x; tie = 0; }
+      else if (d === bestD) tie = 1;
+    });
+    if (!best) return null;
+    if (bestD === 1) return best;
+    if (bestD === 2 && !tie) return best;   /* مسافة رقمين بس لو مرشح واحد — وإلا ما نخمّنش */
+    return null;
+  }
+  M.suggestCode = suggestCode;
+  function diffs(a, b) {
+    a = hnorm(a).replace(/\s/g, ""); b = hnorm(b).replace(/\s/g, "");
+    var d = 0;
+    for (var i = 0; i < Math.max(a.length, b.length); i++) if (a[i] !== b[i]) d++;
+    return d;
+  }
+
+  function locksFor(loc, iso) {
+    var out = [];
+    try {
+      var L = (window.REV && REV.activeLocks) ? REV.activeLocks() : [];
+      var per = String(iso || "").slice(0, 7);
+      L.forEach(function (x) {
+        if (!x) return;
+        if (x.period && per && String(x.period).slice(0, 7) !== per) return;
+        if (x.loc && loc && hnorm(x.loc) !== hnorm(loc)) return;
+        out.push(x);
+      });
+    } catch (e) {}
+    return out;
+  }
+
+  function audit() {
+    var r = P.read, h = r.header, lines = r.lines || [];
+    var notes = [];
+    function add(sev, line, field, img, fix, why) { notes.push({ sev: sev, line: line, field: field, img: img, fix: fix, why: why || "" }); }
+
+    var docs = (h.docNos || []).filter(Boolean);
+    var docNo = docs[0] || "";
+    var loc = h.store || "";
+    var iso = h.dateISO || "";
+    var isIn = /إضافة|اضافه/.test(h.type || "");
+    var srcH = h.src || {};
+    function userSet(k) { return srcH[k] === "user"; }
+    function needRead(label) {
+      add("unread", "", label, "—", "اكتبها من الصورة", "الخانة مش متقرأة من الصورة — محتاجة تأكيد، ومفيش حكم عليها");
+    }
+    function emptyOrUnread(key, label, why) {
+      if (userSet(key)) add("err", "", label, "—", "اكتب " + label, why);
+      else needRead(label);
+    }
+
+    /* ---------- رأس الإذن ---------- */
+    if (!docs.length) needRead("رقم الإذن");
+    else if (docs.length > 1) add(userSet("docNos") ? "err" : "conf", "", "رقم الإذن", docs.join(" / "), "رقم واحد بس — الرقم الرسمي", "الإذن فيه أكتر من رقم، والمرجع لازم يبقى واحد");
+
+    if (!iso) needRead("التاريخ");
+    else {
+      if (iso > isoToday()) add(userSet("dateISO") ? "err" : "conf", "", "التاريخ", fmtDate(iso), "تاريخ النهارده أو قبله", "تاريخ في المستقبل");
+      var lk = locksFor(loc, iso);
+      if (lk.length) add(userSet("dateISO") ? "err" : "conf", "", "التاريخ", fmtDate(iso), "الفترة مقفولة — مفيش إضافة بأثر رجعي", "الفترة دي معتمدة ومقفولة (" + (lk[0].loc || "كل المواقع") + ")");
+    }
+
+    if (!h.type) add("conf", "", "نوع الإذن", "—", "اختار النوع", "نوع الإذن مش مقروء من الصورة — محتاج تأكيد");
+    if (!loc) emptyOrUnread("store", "المخزن", "بدون مخزن مفيش رصيد ولا موقع للحركة");
+    if (!h.project) emptyOrUnread("project", "المشروع", "المشروع إلزامي في إذن الإضافة");
+    if (!h.supplier) emptyOrUnread("supplier", "المورد", "إذن إضافة مشتراه لازم مورد");
+    if (!h.order) add("conf", "", "أمر التوريد", "—", "رقم أمر التوريد", "إضافة مشتراه عادة مربوطة بأمر توريد — أكّد إن مفيش");
+    if (!h.car) add("note", "", "رقم السيارة", "—", "لو الحمولة دخلت بسيارة سجّل رقمها", "");
+    if (!lines.length) add("err", "", "السطور", "—", "الإذن لازم يكون فيه سطر واحد على الأقل", "");
+
+    /* ---------- السطور ---------- */
+    var seenCode = {};
+    lines.forEach(function (l, i) {
+      var n = i + 1;
+      /* سطر فاضي بالكامل (زي السطور الزيادة في الإدخال اليدوي) — مش خطأ، بيتجاهل */
+      if (!l.code && !l.qty && !l.price && !l.total) return;
+      var q = M.toNum(l.qty), pr = M.toNum(l.price), tt = M.toNum(l.total);
+      var bk = bookAt(loc, l.code);
+      /* ثقة الخانة: green = مقروءة بثقة أو أكدها بنفسه · yellow = قراءة ضعيفة */
+      var ct = function (k) { return (l.u && l.u[k]) ? "user" : (((l.c && l.c[k]) || 0) >= 70 ? "hi" : "lo"); };
+      var sevOf = function (k) { var t = ct(k); return (t === "hi" || t === "user") ? "err" : "conf"; };
+      var lowNote = function (k) { return ct(k) === "lo" ? " — القراءة الآلية للخانة دي ضعيفة، أكّدها الأول" : ""; };
+
+      /* محرك التطبيق نفسه: بيغطي التاريخ والكود والوحدة — من غير تكرار */
+      try {
+        var m = {
+          id: "pm" + n, date: iso, code: l.code, name: (bk ? bk.name : l.name), unit: l.unit,
+          unitBase: unitBase(l.unit), qty: q, type: isIn ? "purchase" : "issue", loc: loc || (bk ? bk.loc : ""),
+          docRef: docNo, reasons: [], status: "ok"
+        };
+        recheckMove(m);
+        (m.reasons || []).forEach(function (rs) {
+          if (/^تاريخ|^بند مش في الدفتر|^وحدة مختلفة/.test(rs)) return;   /* اتفحصوا تحت بالتفصيل */
+          var md = errMeta(rs, m);
+          add("err", n, md.col, md.cur, md.fix, md.t);
+        });
+      } catch (e) {}
+
+      if (!l.code) {
+        if (ct("code") === "user") add("err", n, "الكود", "—", "كود الصنف", "خانة الكود فاضية");
+        else add("unread", n, "الكود", "—", "اكتب الكود", "الكود مش متقرأ من الصورة — محتاج تأكيد");
+      } else {
+        if (seenCode[hnorm(l.code)]) add(sevOf("code"), n, "الكود", l.code, "بند واحد لكل سطر", "نفس الكود متكرر في أكتر من سطر");
+        seenCode[hnorm(l.code)] = 1;
+        if (!bk && !bookEmpty()) {
+          var sug = suggestCode(l.code);
+          if (sug) add("conf", n, "الكود", l.code, "يُشتبه إنه " + sug.code + " — " + (sug.name || ""), "الكود مش في الدفتر، بس قريب من كود موجود" + (sug.code.replace(/\D/g, "").length && l.code ? " (فرق " + diffs(l.code, sug.code) + " رقم)" : ""));
+          else add(sevOf("code"), n, "الكود", l.code, "كود من دفتر الأصناف", "الكود مش موجود في ملف الأصناف" + lowNote("code"));
+        }
+      }
+      if (bk) {
+        if (!l.unit) {
+          if (ct("unit") === "user") add("err", n, "الوحدة", "—", bk.unit || "وحدة الدفتر", "الوحدة فاضية");
+          else add("unread", n, "الوحدة", "—", bk.unit || "وحدة الدفتر", "الوحدة مش متقرأة من الصورة — محتاجة تأكيد");
+        } else if (bk.unit && unitBase(l.unit) !== unitBase(bk.unit)) {
+          add("conf", n, "الوحدة", l.unit, bk.unit, "وحدة الصورة مختلفة عن وحدة الصنف في الدفتر — تأكد منها");
+        }
+        /* الكود مش مطابق للاسم: الاسم في الصورة بيشبه صنف تاني أكتر */
+        if (l.name && M.norm(l.name)) {
+          var sOwn = sim(l.name, bk.name);
+          var best = null, bestS = 0;
+          allBook().forEach(function (x) {
+            if (!x.name || hnorm(x.code) === hnorm(bk.code)) return;
+            var s = sim(l.name, x.name);
+            if (s > bestS) { bestS = s; best = x; }
+          });
+          if (best && bestS > 0.75 && bestS - sOwn > 0.2) {
+            add("conf", n, "اسم البند", l.name, bk.name + " (" + bk.code + ")", "الاسم في الصورة بيشبه «" + best.name + "» (" + best.code + ") أكتر من كود السطر");
+          }
+        }
+      }
+      if (!l.qty) add(ct("qty") === "user" ? "err" : "unread", n, "الكمية", "—", "الكمية", "الكمية مش متقرأة من الصورة — محتاجة تأكيد");
+      else if (q <= 0) add(sevOf("qty"), n, "الكمية", l.qty, "كمية أكبر من صفر", "كمية صفر أو سالبة" + lowNote("qty"));
+      if (!l.price) add(ct("price") === "user" ? "err" : "unread", n, "السعر", "—", "سعر الوحدة", "السعر مش متقرأ من الصورة — محتاج تأكيد");
+      else if (pr <= 0) add(sevOf("price"), n, "السعر", l.price, "سعر الوحدة", "السعر صفر — الإضافة بسعر صفر مش بتتحسب قيمة" + lowNote("price"));
+      if (!l.total) add(ct("total") === "user" ? "err" : "unread", n, "الإجمالي", "—", "الكمية × السعر", "الإجمالي مش متقرأ من الصورة — محتاج تأكيد");
+      else if (tt <= 0) add(sevOf("total"), n, "الإجمالي", l.total, "الكمية × السعر", "الإجمالي صفر" + lowNote("total"));
+      if (q > 0 && pr > 0 && Math.abs(tt - q * pr) > 0.01) {
+        add(sevOf("total"), n, "الإجمالي", M.money(tt), M.money(q * pr), "الإجمالي ≠ الكمية × السعر" + lowNote("total"));
+      }
+      if (!l.unit && !bk) add(ct("unit") === "user" ? "err" : "unread", n, "الوحدة", "—", "وحدة الصنف", "الوحدة مش متقرأة — محتاجة تأكيد");
+    });
+
+    if (lines.length && lines.every(function (l) { return l.ok; }) && notes.some(function (x) { return x.sev === "err"; })) {
+      add("note", "", "عمود «مطابق»", "معلّم على كل السطور", "المطابقة بعد الفحص مش قبله", "الإذن متعلّم «مطابق» وفيه أخطاء");
+    }
+
+    /* ---------- المقارنة بسحبة السيستم (من «حصر وتحليل») ---------- */
+    var draw = [];
+    try { draw = activeMoves(); } catch (e) { draw = (H.moves || []).filter(function (m) { return m.status !== "void" && m.status !== "excluded"; }); }
+    var dl = docNo ? draw.filter(function (m) { return hnorm(m.docRef) === hnorm(docNo); }) : [];
+    if (!draw.length) {
+      add("note", "", "المقارنة بالسحبة", "مفيش حركات في «حصر وتحليل»", "استورد شيت الحصر الأول", "من غير سحبة السيستم مفيش مقارنة — باقي الفحص شغال عادي");
+    } else if (docNo && !dl.length) {
+      add("err", "", "رقم الإذن", docNo, "الإذن مش في السحبة", "مفيش أي حركة في سحبة السيستم بالرقم ده");
+    } else if (dl.length) {
+      if (dl.length !== lines.length) add("err", "", "عدد السطور", lines.length + " في الصورة / " + dl.length + " في السحبة", "نفس عدد السطور", "عدد سطور الإذن مختلف عن السحبة");
+      var byCode = {};
+      dl.forEach(function (m) { if (m.code) byCode[hnorm(m.code)] = m; });
+      lines.forEach(function (l, i) {
+        if (!l.code) return;
+        var m = byCode[hnorm(l.code)];
+        if (!m) add("err", i + 1, "الكود", l.code, "مش في السحبة", "السطر ده مش موجود في سحبة السيستم");
+        else if (Math.abs((Number(m.qty) || 0) - M.toNum(l.qty)) > 0.001) {
+          add("err", i + 1, "الكمية", M.qtyFmt(M.toNum(l.qty)) + " في الصورة / " + M.qtyFmt(m.qty) + " في السحبة", M.qtyFmt(m.qty), "الكمية مختلفة عن السحبة");
+        }
+      });
+      dl.forEach(function (m) {
+        var hit = lines.some(function (l) { return l.code && hnorm(l.code) === hnorm(m.code); });
+        if (!hit) add("err", "", "الكود", (m.code || "") + " · " + (m.name || ""), "سطر في الصورة", "سطر في السحبة مش موجود في الإذن");
+      });
+    }
+
+    var sum = { err: 0, conf: 0, note: 0 };
+    notes.forEach(function (x) { sum[x.sev] = (sum[x.sev] || 0) + 1; });
+    P.report = {
+      at: M.nowStamp(), notes: notes, sum: sum, header: h, lines: lines, docNo: docNo,
+      drawCount: dl.length, drawAll: draw.length, dur: P.dur, meta: r.meta,
+      fname: P.fname, url: P.url
+    };
+    P.stage = "report";
+    M.paint();
+    return P.report;
+  }
+  M.runAudit = audit;
+  M.sim = sim;
+})();
+
+/* =========================================================================
+   5) التقرير: رأس الإذن · السطور · الملاحظات مصنّفة · طباعة/PDF/Excel
+   ========================================================================= */
+(function () {
+  "use strict";
+  var M = window.__PM = window.__PM || {};
+  var P = M.P;
+  var e2 = M.e2;
+
+  var SEV = {
+    err: { ar: "خطأ في الإذن", cls: "err" },
+    conf: { ar: "محتاج تأكيد", cls: "conf" },
+    unread: { ar: "لم يُقرأ — اكتبه", cls: "unread" },
+    note: { ar: "ملاحظة", cls: "note" }
+  };
+
+  M.accuracyText = function () {
+    var L = (P.read && P.read.lines) || [];
+    if (!L.length) return "—";
+    var need = L.length * 4, got = 0;
+    L.forEach(function (l) {
+      ["code", "qty", "price", "total"].forEach(function (k) { if (String(l[k] || "").replace(/[^\d]/g, "")) got++; });
+    });
+    return got + " من " + need + " خانة رقمية";
+  };
+
+  function statusOf(notes, n) {
+    var s = "";
+    notes.forEach(function (x) {
+      if (x.line === n) {
+        if (x.sev === "err") s = "err";
+        else if (x.sev === "conf" && s !== "err") s = "conf";
+        else if (x.sev === "unread" && !s) s = "unread";
+      }
+    });
+    return s;
+  }
+
+  function reportHTML() {
+    var R = P.report, h = R.header, L = R.lines, N = R.notes;
+    var head = '<div class="pm-rep-h">' +
+      '<div><div style="font-size:12px;color:var(--mut)">شركة الشروق للهندسة والتجارة والمقاولات — قسم المخازن</div>' +
+      '<h2 style="margin:4px 0 0">فحص إذن — تقرير فحص</h2>' +
+      '<div style="font-size:12.5px;color:var(--mut);margin-top:2px">صورة إذن مفحوصة آليًا مقابل دفتر الأصناف' + (R.drawAll ? " وسحبة السيستم" : "") + "</div></div>" +
+      '<div style="text-align:left;font-size:11.5px;color:var(--mut);line-height:1.8">' +
+        "<div>وقت الفحص: <b>" + e2(R.at) + "</b></div>" +
+        "<div>المراجع: <b>" + e2((window.REV && REV.reviewer && REV.reviewer()) || "—") + "</b></div>" +
+        "<div>الملف: " + e2(R.fname || "—") + "</div></div></div>";
+
+    var meta = '<div class="pm-f" style="margin-top:12px">' +
+      '<div><span class="pm-lab">رقم الإذن</span><b>' + e2(R.docNo || "—") + "</b></div>" +
+      '<div><span class="pm-lab">نوع الإذن</span><b>' + e2(h.type || "—") + "</b></div>" +
+      '<div><span class="pm-lab">التاريخ</span><b>' + (h.dateISO ? fmtDate(h.dateISO) : "—") + "</b></div>" +
+      '<div><span class="pm-lab">المشروع</span><b>' + e2(h.project || "—") + "</b></div>" +
+      '<div><span class="pm-lab">المخزن</span><b>' + e2(h.store || "—") + "</b></div>" +
+      '<div><span class="pm-lab">المورد</span><b>' + e2(h.supplier || "—") + "</b></div>" +
+      '<div><span class="pm-lab">أمر التوريد</span><b>' + e2(h.order || "—") + "</b></div>" +
+      '<div><span class="pm-lab">رقم السيارة</span><b>' + e2(h.car || "—") + "</b></div>" +
+      '<div><span class="pm-lab">ملاحظات الإذن</span><b>' + e2(h.notes || "—") + "</b></div>" +
+      "</div>";
+
+    var kpis = '<div class="hsr-kpi hsr-even" style="grid-template-columns:repeat(5,minmax(0,1fr));margin-top:12px">' +
+      '<div class="hsr-k"><b>' + N.filter(function (x) { return x.sev === "err"; }).length + '</b><span>خطأ في الإذن</span></div>' +
+      '<div class="hsr-k"><b>' + N.filter(function (x) { return x.sev === "conf"; }).length + '</b><span>محتاج تأكيد</span></div>' +
+      '<div class="hsr-k"><b>' + N.filter(function (x) { return x.sev === "unread"; }).length + '</b><span>خانة لم تُقرأ</span></div>' +
+      '<div class="hsr-k"><b>' + N.filter(function (x) { return x.sev === "note"; }).length + '</b><span>ملاحظة</span></div>' +
+      '<div class="hsr-k"><b>' + L.length + '</b><span>سطور الإذن</span></div></div>' +
+      '<div class="hsr-note" style="margin-top:8px"><b>«خطأ في الإذن»</b> معناه القيمة اتقرت بثقة أو أكدتها بنفسك والقاعدة اشتغلت عليها. <b>«محتاج تأكيد»</b> معناه الحكم مبني على قراءة آلية محتاجة مراجعة. <b>«لم يُقرأ»</b> مش خطأ في الإذن — دي خانة القراءة ما وصلتهاش ولازم تتكتب.</div>';
+
+    var lrows = L.map(function (l, i) {
+      var bk = M.bookAt(h.store, l.code);
+      var st = statusOf(N, i + 1);
+      return "<tr><td><b>" + (i + 1) + "</b></td><td>" + e2(l.code || "—") + "</td><td>" + e2(bk ? bk.name : (l.name || "—")) + "</td>" +
+        "<td>" + e2(l.unit || "—") + (bk && bk.unit && l.unit && unitBase(l.unit) !== unitBase(bk.unit) ? ' <span class="mut">/ ' + e2(bk.unit) + "</span>" : "") + "</td>" +
+        '<td class="n">' + M.qtyFmt(M.toNum(l.qty)) + '</td><td class="n">' + M.money(M.toNum(l.price)) + '</td><td class="n">' + M.money(M.toNum(l.total)) + "</td>" +
+        "<td>" + (st ? '<span class="pm-chip ' + SEV[st].cls + '">' + SEV[st].ar + "</span>" : '<span class="pm-chip note">سليم</span>') + "</td></tr>";
+    }).join("");
+
+    var nrows = N.map(function (x) {
+      return "<tr><td><span class=\"pm-chip " + SEV[x.sev].cls + '">' + SEV[x.sev].ar + "</span></td>" +
+        "<td>" + (x.line ? x.line : "—") + "</td><td>" + e2(x.field) + "</td>" +
+        "<td>" + e2(x.img || "—") + "</td><td>" + e2(x.fix || "—") + "</td>" +
+        '<td class="mut" style="font-size:11px">' + e2(x.why || "") + "</td></tr>";
+    }).join("");
+
+    var order = { err: 0, conf: 1, unread: 2, note: 3 };
+    var sortedNotes = N.slice().sort(function (a, b) {
+      if (order[a.sev] !== order[b.sev]) return order[a.sev] - order[b.sev];
+      return (a.line || 0) - (b.line || 0);
+    });
+
+    var reading = '<div class="hsr-note" style="margin-top:10px">' +
+      "<b>جودة القراءة:</b> " + e2(M.accuracyText()) + " اتقرت من الصورة · " +
+      "طريقة تحديد الأعمدة: " + (R.meta.how === "labels" ? "من عناوين الأعمدة" : "قالب إذن الشغل") + " · " +
+      "زمن القراءة: " + (Math.round((R.dur || 0) / 100) / 10) + " ثانية · المحرك: tesseract محلي (عربي + إنجليزي). " +
+      "أسماء الأصناف والوحدات الرسمية من دفتر الأصناف بالكود، مش من الصورة.</div>";
+
+    var body = '<div id="pm-report" dir="rtl">' +
+      '<div class="card">' + head + meta + kpis + reading + "</div>" +
+      '<div class="card"><h2>سطور الإذن</h2><div class="hsr-tw"><table class="pm-t"><thead><tr>' +
+        "<th>#</th><th>الكود</th><th>اسم الصنف (الدفتر)</th><th>الوحدة</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th><th>الحالة</th>" +
+      "</tr></thead><tbody>" + lrows + "</tbody></table></div></div>" +
+      '<div class="card"><h2>الملاحظات (' + N.length + ")</h2>" +
+        (N.length ? '<div class="hsr-tw"><table class="pm-t"><thead><tr>' +
+          "<th>التصنيف</th><th>السطر</th><th>الخانة</th><th>القيمة في الصورة</th><th>الصح المفروض</th><th>السبب</th>" +
+          "</tr></thead><tbody>" + sortedNotes.map(function (x) {
+            return "<tr><td><span class=\"pm-chip " + SEV[x.sev].cls + '">' + SEV[x.sev].ar + "</span></td>" +
+              "<td>" + (x.line ? x.line : "—") + "</td><td>" + e2(x.field) + "</td><td>" + e2(x.img || "—") + "</td>" +
+              "<td>" + e2(x.fix || "—") + '</td><td class="mut" style="font-size:11px">' + e2(x.why || "") + "</td></tr>";
+          }).join("") + "</tbody></table></div>"
+          : '<div class="rv-ok">الإذن سليم — مفيش ملاحظات على البيانات المقروءة.</div>') +
+      "</div>" +
+      '<div class="card"><div class="pm-sign"><span>أمين المخزن</span><span>المراجع: ' + e2((window.REV && REV.reviewer && REV.reviewer()) || "") + "</span><span>مدير المخازن</span></div>" +
+      '<div class="pm-meta" style="margin-top:10px"><span>اتولد آليًا من «فحص إذن» — حصر وتحليل</span><span>' + e2(R.at) + "</span></div></div>" +
+      "</div>";
+
+    var bar = '<div class="card pm-noprint"><div class="row">' +
+      '<button class="b" id="pm-print">🖨 طباعة</button>' +
+      '<button class="b sec" id="pm-pdf">PDF</button>' +
+      '<button class="b sec" id="pm-xls">Excel</button>' +
+      '<button class="b sec" id="pm-back">رجوع للتأكيد</button>' +
+      '<button class="b sec" id="pm-new2">إذن تاني</button></div></div>';
+
+    return bar + body;
+  }
+  M.reportHTML = reportHTML;
+
+  function aoa() {
+    var R = P.report, h = R.header, out = [];
+    out.push(["فحص إذن — تقرير فحص"]);
+    out.push(["شركة الشروق للهندسة والتجارة والمقاولات — قسم المخازن"]);
+    out.push(["وقت الفحص", R.at]);
+    out.push(["رقم الإذن", R.docNo]);
+    out.push(["نوع الإذن", h.type]);
+    out.push(["التاريخ", h.dateISO ? fmtDate(h.dateISO) : ""]);
+    out.push(["المشروع", h.project]);
+    out.push(["المخزن", h.store]);
+    out.push(["المورد", h.supplier]);
+    out.push(["أمر التوريد", h.order]);
+    out.push(["رقم السيارة", h.car]);
+    out.push([]);
+    out.push(["#", "الكود", "اسم الصنف", "الوحدة", "الكمية", "السعر", "الإجمالي", "الحالة"]);
+    R.lines.forEach(function (l, i) {
+      var bk = M.bookAt(h.store, l.code), st = statusOf(R.notes, i + 1);
+      out.push([i + 1, l.code, bk ? bk.name : l.name, l.unit, M.toNum(l.qty), M.toNum(l.price), M.toNum(l.total), st ? SEV[st].ar : "سليم"]);
+    });
+    out.push([]);
+    out.push(["التصنيف", "السطر", "الخانة", "القيمة في الصورة", "الصح المفروض", "السبب"]);
+    R.notes.forEach(function (x) { out.push([SEV[x.sev].ar, x.line || "", x.field, x.img, x.fix, x.why]); });
+    return out;
+  }
+
+  function csvOut(name) {
+    var rows = aoa().map(function (r) {
+      return r.map(function (c) { return '"' + String(c == null ? "" : c).replace(/"/g, '""') + '"'; }).join(",");
+    }).join("\r\n");
+    var blob = new Blob(["\ufeff" + rows], { type: "text/csv;charset=utf-8" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = name + ".csv";
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    say("اتصدّر CSV");
+  }
+
+  function saveXls() {
+    var name = "permit-check-" + (P.report.docNo || isoToday());
+    if (window.XLSX) {
+      var ws = XLSX.utils.aoa_to_sheet(aoa());
+      var wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "فحص إذن");
+      XLSX.writeFile(wb, name + ".xlsx");
+      say("اتصدّر الإكسل");
+      return;
+    }
+    if (window.__ensureXLSX) {
+      say("بجهّز مكتبة الإكسل…");
+      window.__ensureXLSX(function (ok) {
+        if (ok) setTimeout(function () { try { saveXls(); } catch (e) { csvOut(name); } }, 80);
+        else csvOut(name);
+      });
+      return;
+    }
+    csvOut(name);
+  }
+
+  M.wireReport = function () {
+    var p = document.getElementById("pm-print"); if (p) p.onclick = function () { window.print(); };
+    var q = document.getElementById("pm-pdf"); if (q) q.onclick = function () { say("اختار «حفظ كـ PDF» من نافذة الطباعة"); setTimeout(function () { window.print(); }, 300); };
+    var x = document.getElementById("pm-xls"); if (x) x.onclick = function () { try { saveXls(); } catch (e) { say("التصدير فشل: " + (e && e.message ? e.message : "")); } };
+    var b = document.getElementById("pm-back"); if (b) b.onclick = function () { P.stage = "confirm"; M.paint(); };
+    var n = document.getElementById("pm-new2"); if (n) n.onclick = function () { M.resetPermit(); M.paint(); };
+  };
+
+  window.__HSRPERMIT = function () { return M.viewPermit(); };
+  window.__HSRPERMITWIRE = function () {
+    if (P.stage === "report" && P.report) { M.wireReport(); return; }
+    M.wirePermit();
+  };
+  window.__PMDATA = function () { return { read: P.read, report: P.report, stage: P.stage }; };
+})();
 
 })();
 
@@ -22407,6 +23646,186 @@ function saveBlob(blob, name) {
   });
   window.__HASR_UPDBAR = show;
 })();
+</script>
+<script src="ocr/tesseract.min.js"></script>
+<script>
+/* ===== إصلاح المزامنة (v48.82): تقدّم التنزيل · مهلة وإعادة محاولة · حالة صادقة ===== */
+(function () {
+  "use strict";
+  if (window.__SYNC_FIX) return;
+  window.__SYNC_FIX = 1;
+  var T = 15000, RETRIES = 2;
+
+  function lastOk() { try { return Number(S.sync.lastOkAt) || 0; } catch (e) { return 0; } }
+  function markOk() {
+    try {
+      S.sync.lastOkAt = Date.now();
+      S.sync.lastOkRes = (SY.ok || 0) + (SY.got || 0);
+      if (typeof save === "function") save();
+    } catch (e) {}
+  }
+  function hhmm(ts) {
+    if (!ts) return "";
+    var d = new Date(ts);
+    return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
+  }
+  function since(ts) {
+    if (!ts) return "";
+    var s = Math.round((Date.now() - ts) / 1000);
+    if (s < 60) return "من " + s + " ثانية";
+    if (s < 3600) return "من " + Math.round(s / 60) + " دقيقة";
+    if (s < 86400) return "من " + Math.round(s / 3600) + " ساعة";
+    return "من " + Math.round(s / 86400) + " يوم";
+  }
+
+  /* استعلام واحد بمهلة ١٥ ثانية + إعادتين تلقائيتين */
+  function fbq(coll, from, lim, lab) {
+    return new Promise(function (res, rej) {
+      var attempt = 0;
+      function go() {
+        attempt++;
+        var done = false;
+        var to = setTimeout(function () {
+          if (done) return;
+          done = true;
+          if (attempt <= RETRIES) {
+            SY.retry = { n: attempt, of: RETRIES, lab: lab };
+            SY.lastErr = "مهلة استعلام (" + lab + ") — محاولة " + attempt + " من " + RETRIES;
+            try { chip(); } catch (e) {}
+            setTimeout(go, 1200 * attempt);
+          } else {
+            SY.retry = null;
+            rej(Object.assign(new Error("sync-timeout"), { code: "timeout" }));
+          }
+        }, T);
+        Promise.resolve(window.FB.query(coll, from, lim)).then(function (docs) {
+          if (done) return;
+          done = true; clearTimeout(to); SY.retry = null;
+          res(docs);
+        }, function (e) {
+          if (done) return;
+          done = true; clearTimeout(to);
+          var soft = e && (e.code === "unavailable" || e.code === "deadline-exceeded" || /network|timeout|offline/i.test(String(e.message || "")));
+          if (soft && attempt <= RETRIES) {
+            SY.retry = { n: attempt, of: RETRIES, lab: lab };
+            SY.lastErr = "الشبكة بطيئة (" + (e.code || "network") + ") — محاولة " + attempt + " من " + RETRIES;
+            try { chip(); } catch (er) {}
+            setTimeout(go, 1200 * attempt);
+          } else { SY.retry = null; rej(e); }
+        });
+      }
+      go();
+    });
+  }
+
+  /* نفس دالة السحب بالظبط + تقدّم + مهلة */
+  window.pullPages = async function (coll, ck, apply, maxPages) {
+    var g = 0,
+      from = Math.max(0, (S.sync[ck] || 0) - 10000),
+      fresh = 0;
+    var lab = { counts: "العمليات", tasks: "المهام", items: "الأصناف" }[coll] || coll;
+    SY.prog = { coll: coll, lab: lab, page: 0, got: 0, t0: Date.now() };
+    try { chip(); } catch (e) {}
+    try {
+      while (g++ < (maxPages || 12)) {
+        var docs = await fbq(coll, from, 300, lab);
+        if (!docs.length) break;
+        var mx = from;
+        docs.forEach(function (d) { if (d.ms > mx) mx = d.ms; });
+        var nw = docs.filter(function (d) {
+          var k = coll + "/" + d.id;
+          if ((SY.seen.get(k) || 0) >= d.ms) return false;
+          SY.seen.set(k, d.ms);
+          return true;
+        });
+        if (nw.length) { fresh += nw.length; apply(nw); }
+        SY.prog.page = g; SY.prog.got = fresh;
+        try { chip(); } catch (e2) {}
+        if (docs.length < 300 || mx <= from) break;
+        from = mx;
+      }
+      return fresh;
+    } finally {
+      SY.prog = null;
+    }
+  };
+
+  /* التنزيل الأول: بيعلن آخر نجاح، وبيقول للمستخدم بوضوح لو الشبكة بطيئة */
+  window.firstPull = async function () {
+    SY.first = true;
+    SY.firstT0 = Date.now();
+    try { chip(); } catch (e) {}
+    try {
+      await pullPages("counts", "cursor", applyCounts, 200);
+      await pullPages("tasks", "cT", applyTasks, 200);
+      await pullPages("items", "cI", applyItems, 200);
+      markOk();
+      SY.err = "";
+      SY.st = "live";
+    } catch (e) {
+      SY.st = "err";
+      SY.err = e && e.code === "timeout"
+        ? "الشبكة بطيئة أو مقطوعة — تنزيل الرصيد ما خلصش بعد ٣ محاولات (٤٥ ثانية). اللي نزل محفوظ على الجهاز، دوس «إعادة المحاولة»."
+        : "تنزيل الرصيد وقف: " + ((e && (e.code || e.message)) || "خطأ");
+      SY.lastErr = SY.err;
+    } finally {
+      SY.first = false;
+      try { chip(); if (typeof tab !== "undefined" && tab === "data") syncCard(); } catch (e2) {}
+    }
+  };
+
+  /* الحالة بقت صادقة: متصلة / بتزامن / فشل / غير متصل + آخر مزامنة ناجحة */
+  window.chip = function () {
+    var el = document.getElementById("syc");
+    var on = !!(S.sync && S.sync.on);
+    var p = 0;
+    try { p = pend(); } catch (e) {}
+    if (!on) { if (el) el.classList.add("hide"); }
+    else if (el) {
+      el.classList.remove("hide");
+      var t;
+      if (SY.old) t = "⚠ حدّث الصفحة";
+      else if (SY.st === "err") t = "⚠ فشل التزامن";
+      else if (SY.prog) t = "⏬ بيتزامن — " + SY.prog.lab + " (" + SY.prog.got + ")";
+      else if (SY.first) t = "⏬ بيتنزّل الرصيد…";
+      else if (SY.st === "live") t = p ? "⏳ " + p + " في الانتظار" : "✓ متزامن";
+      else t = "⏸ غير متصل" + (p ? " - " + p : "");
+      el.textContent = t;
+    }
+    var sc = document.getElementById("syst");
+    if (!sc) return;
+    var st, cls;
+    if (SY.old) { st = "⚠ ملفات المزامنة قديمة"; cls = "bad"; }
+    else if (SY.st === "err") { st = "فشل"; cls = "bad"; }
+    else if (SY.prog || SY.first) { st = "بتزامن"; cls = "warn"; }
+    else if (SY.st === "live") { st = p ? "متصلة — فيه " + p + " في الانتظار" : "متصلة"; cls = p ? "warn" : "ok"; }
+    else { st = "غير متصلة"; cls = "bad"; }
+    var lo = lastOk();
+    var h = '<div class="res ' + cls + '" style="margin:0 0 6px"><b>الحالة: ' + st + "</b>" +
+      (SY.prog ? " — بننزّل " + esc(SY.prog.lab) + "… صفحة " + SY.prog.page + " · " + SY.prog.got + " عنصر · " + Math.round((Date.now() - SY.prog.t0) / 1000) + " ثانية" : "") +
+      (SY.first && !SY.prog ? " — بداية التنزيل" : "") +
+      (SY.retry ? " — الشبكة بطيئة، بنعيد المحاولة (" + SY.retry.n + "/" + SY.retry.of + ")" : "") +
+      "</div>" +
+      '<div class="mut" style="font-size:12px;margin-bottom:6px">آخر مزامنة ناجحة: ' +
+      (lo ? "<b>" + hhmm(lo) + "</b> " + since(lo) : "<b>لسه مفيش</b>") +
+      (SY.err ? '<div style="color:#a11">' + esc(SY.err) + "</div>" : "") +
+      "</div>";
+    if (SY.st === "err" || SY.old) {
+      h += '<div class="row" style="margin:0 0 6px"><button class="b sm" id="sretry">إعادة المحاولة</button>' +
+        (SY.old ? '<button class="b sm sec" id="sreload2">تحديث الصفحة</button>' : "") + "</div>";
+    }
+    h += '<div class="mut" style="font-size:12px">اتبعت ' + fmt(SY.ok) + " | في الانتظار " + fmt(p) + " | اتستقبل " + fmt(SY.got) +
+      (SY.lastRx ? " — آخر استقبال " + hhmm(SY.lastRx) : "") +
+      (SY.uid ? " | معرّف " + esc((SY.uid || "").slice(0, 5)) : "") +
+      (SY.lastErr ? "<br>آخر خطأ: " + esc(SY.lastErr) : "") + "</div>";
+    sc.innerHTML = h;
+    var rb = document.getElementById("sretry");
+    if (rb) rb.onclick = function () { SY.err = ""; SY.st = "live"; firstPull(); };
+    var rl = document.getElementById("sreload2");
+    if (rl) rl.onclick = function () { location.reload(); };
+  };
+})();
+
 </script>
 </body>
 </html>
